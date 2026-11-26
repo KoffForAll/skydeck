@@ -411,7 +411,7 @@ ApplicationWindow {
                     required property var modelData
                     required property int index
                     width: ListView.view.width
-                    text: modelData.name + " (" + modelData.latitude.toFixed(2) + ", " + modelData.longitude.toFixed(2) + ")"
+                    text: modelData.name + (modelData.region ? " — " + modelData.region : "") + " (" + modelData.latitude.toFixed(2) + ", " + modelData.longitude.toFixed(2) + ")"
                     onClicked: {
                         backend.addPlace(index)
                         addPopup.close()

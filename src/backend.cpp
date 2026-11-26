@@ -18,7 +18,8 @@ QVariantList toVariantList(const QList<Location> &list) {
         out.append(QVariantMap{{"name", location.name},
                                {"latitude", location.latitude},
                                {"longitude", location.longitude},
-                               {"home", location.home}});
+                               {"home", location.home},
+                               {"region", location.region}});
     return out;
 }
 
@@ -138,7 +139,14 @@ void Backend::search(const QString &text) {
                 const QString name = item.value("name").toString();
                 if (name.isEmpty())
                     continue;
-                m_places.append({name, item.value("latitude").toDouble(), item.value("longitude").toDouble()});
+                QStringList parts;
+                for (const char *key : {"admin1", "country"}) {
+                    const QString part = item.value(key).toString();
+                    if (!part.isEmpty() && part != name)
+                        parts.append(part);
+                }
+                m_places.append({name, item.value("latitude").toDouble(), item.value("longitude").toDouble(),
+                                 false, parts.join(", ")});
             }
         } else {
             setError(tr("Search failed: %1").arg(reply->errorString()));

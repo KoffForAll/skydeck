@@ -135,12 +135,12 @@ int wttrCode(int wmo) {
 
 QList<Location> defaultLocations() {
     return {
-        {"Kuusankoski", 60.907, 26.62437, true},
-        {"Helsinki", 60.1699, 24.9384},
-        {"Tampere", 61.4978, 23.7610},
-        {"Oulu", 65.0121, 25.4651},
-        {"Turku", 60.4518, 22.2666},
-        {"Rovaniemi", 66.5039, 25.7294},
+        {"Kuusankoski", 60.907, 26.62437, true, "Kymenlaakso, Finland"},
+        {"Helsinki", 60.1699, 24.9384, false, "Uusimaa, Finland"},
+        {"Tampere", 61.4978, 23.7610, false, "Pirkanmaa, Finland"},
+        {"Oulu", 65.0121, 25.4651, false, "Northern Ostrobothnia, Finland"},
+        {"Turku", 60.4518, 22.2666, false, "Southwest Finland, Finland"},
+        {"Rovaniemi", 66.5039, 25.7294, false, "Lapland, Finland"},
     };
 }
 
@@ -157,7 +157,7 @@ QList<Location> loadLocations(const QString &path) {
         if (name.isEmpty())
             continue;
         out.append({name, object.value("latitude").toDouble(), object.value("longitude").toDouble(),
-                    object.value("home").toBool()});
+                    object.value("home").toBool(), object.value("region").toString()});
     }
     return out;
 }
@@ -168,7 +168,8 @@ bool saveLocations(const QString &path, const QList<Location> &locations, QStrin
         array.append(QJsonObject{{"name", location.name},
                                  {"latitude", location.latitude},
                                  {"longitude", location.longitude},
-                                 {"home", location.home}});
+                                 {"home", location.home},
+                                 {"region", location.region}});
     return writeState(path, QJsonObject{{"locations", array}}, error);
 }
 

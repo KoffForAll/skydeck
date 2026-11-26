@@ -12,6 +12,7 @@ struct Location {
     double latitude = 0;
     double longitude = 0;
     bool home = false;
+    QString region;
 };
 
 struct Current {
