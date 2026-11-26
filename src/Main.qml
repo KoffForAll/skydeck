@@ -1,0 +1,454 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+ApplicationWindow {
+    id: win
+    width: 1100
+    height: 720
+    minimumWidth: 760
+    minimumHeight: 520
+    visible: true
+    title: qsTr("Skydeck")
+    color: "#0e0e10"
+
+    Material.theme: Material.Dark
+    Material.accent: theme.accent
+    Material.roundedScale: theme.radius
+
+    // -1 is the combined view; 0…n-1 picks one of the saved places.
+    property int selected: -1
+    property bool helpVisible: false
+
+    readonly property var forecast: backend.data
+    readonly property var places: forecast.locations ? forecast.locations : []
+    readonly property var summary: forecast.summary ? forecast.summary : null
+    readonly property bool hasForecast: summary !== null && summary.count > 0
+    readonly property var place: selected >= 0 && selected < places.length ? places[selected] : null
+    readonly property var now: place ? (place.ok ? place.current : null) : summary
+    readonly property var todayRange: place
+        ? (place.daily && place.daily.length > 0 ? { min: place.daily[0].min, max: place.daily[0].max } : null)
+        : (summary ? { min: summary.min, max: summary.max } : null)
+    readonly property bool typing: addPopup.opened
+
+    function fmtTemp(value) {
+        if (value === undefined || value === null || isNaN(value)) return "–"
+        return Math.round(value) + "°"
+    }
+
+    function fmtTime(seconds) {
+        return Qt.formatTime(new Date(seconds * 1000), "HH:mm")
+    }
+
+    function fmtDay(date) {
+        return Qt.formatDate(new Date(date + "T12:00:00"), "ddd d.M.")
+    }
+
+    function cycle(step) {
+        const slots = places.length + 1
+        selected = ((selected + 1 + step) % slots + slots) % slots - 1
+    }
+
+    function hours() {
+        const source = place ? (place.hourly || []) : (forecast.hourly || [])
+        return source.slice(0, 24).map(function (h) {
+            return {
+                time: h.time,
+                temp: place ? h.temp : h.mean,
+                icon: h.icon,
+                precip: place ? h.precip : -1
+            }
+        })
+    }
+
+    function days() {
+        const source = place ? (place.daily || []) : (forecast.daily || [])
+        return source.map(function (d) {
+            return {
+                date: d.date,
+                max: place ? d.max : d.meanMax,
+                min: place ? d.min : d.meanMin,
+                icon: d.icon,
+                label: d.label,
+                sunrise: place ? d.sunrise : -1,
+                sunset: place ? d.sunset : -1
+            }
+        })
+    }
+
+    // Shared scale for the 7-day range bars, so every row reads against the same axis.
+    readonly property real weekMin: {
+        let low = 1e9
+        days().forEach(function (d) { low = Math.min(low, d.min) })
+        return days().length ? low : 0
+    }
+    readonly property real weekMax: {
+        let high = -1e9
+        days().forEach(function (d) { high = Math.max(high, d.max) })
+        return days().length ? high : 1
+    }
+
+    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: Qt.quit() }
+    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: backend.primaryAction() }
+    Shortcut { sequence: "Left"; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: win.cycle(-1) }
+    Shortcut { sequence: "Right"; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: win.cycle(1) }
+    Shortcut { sequence: "A"; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: addPopup.open() }
+    Shortcut {
+        sequences: ["Delete", "Backspace"]
+        context: Qt.ApplicationShortcut
+        enabled: !win.typing && win.place !== null
+        onActivated: {
+            backend.removeLocation(win.selected)
+            win.selected = -1
+        }
+    }
+    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = false }
+
+    // The window mirrors for right-to-left languages; the Translator sets the layout direction.
+    Item {
+        anchors.fill: parent
+        LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
+        LayoutMirroring.childrenInherit: true
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 16
+            spacing: 12
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                Label {
+                    text: qsTr("Skydeck")
+                    font.pixelSize: 22
+                    font.bold: true
+                    color: theme.accent
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: forecast.updated
+                        ? qsTr("Updated %1").arg(Qt.formatTime(new Date(forecast.updated * 1000), "HH:mm"))
+                        : qsTr("Not updated yet")
+                    color: "#9a9aa2"
+                    elide: Text.ElideRight
+                }
+
+                BusyIndicator {
+                    running: backend.busy
+                    visible: backend.busy
+                    implicitWidth: 28
+                    implicitHeight: 28
+                }
+
+                Button {
+                    text: qsTr("Refresh")
+                    enabled: !backend.busy
+                    onClicked: backend.primaryAction()
+                }
+                Button {
+                    text: qsTr("Add place")
+                    onClicked: addPopup.open()
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: backend.error !== ""
+                text: backend.error
+                color: "#ff7b72"
+                wrapMode: Text.WordWrap
+            }
+
+            // Combined view first, then one tab per saved place.
+            Flow {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Repeater {
+                    model: [qsTr("All places")].concat(win.places.map(function (p) { return p.name }))
+                    delegate: Button {
+                        required property int index
+                        required property string modelData
+                        text: modelData
+                        checkable: true
+                        checked: win.selected === index - 1
+                        flat: !checked
+                        onClicked: win.selected = index - 1
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 16
+                visible: win.hasForecast
+
+                // Current conditions for the view that is selected.
+                Rectangle {
+                    Layout.preferredWidth: 300
+                    Layout.fillHeight: true
+                    radius: theme.radius + 6
+                    color: "#17171a"
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 18
+                        spacing: 6
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: win.place ? win.place.name : qsTr("All places")
+                            font.pixelSize: 18
+                            font.bold: true
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            text: win.now && win.now.icon ? win.now.icon : ""
+                            font.pixelSize: 44
+                            color: theme.accent
+                        }
+                        Label {
+                            text: win.now ? fmtTemp(win.now.temp) : "–"
+                            font.pixelSize: 56
+                            font.bold: true
+                        }
+                        Label {
+                            text: win.now && win.now.label ? win.now.label : ""
+                            font.pixelSize: 16
+                            color: "#c8c8d0"
+                        }
+                        Label {
+                            text: win.todayRange
+                                ? qsTr("Low %1 · High %2").arg(fmtTemp(win.todayRange.min)).arg(fmtTemp(win.todayRange.max))
+                                : ""
+                            color: "#9a9aa2"
+                        }
+
+                        GridLayout {
+                            Layout.topMargin: 10
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 12
+                            rowSpacing: 8
+
+                            Label { text: qsTr("Feels like"); color: "#9a9aa2" }
+                            Label { text: win.now ? fmtTemp(win.now.feels) : "–" }
+                            Label { text: qsTr("Humidity"); color: "#9a9aa2" }
+                            Label { text: win.now ? Math.round(win.now.humidity) + "%" : "–" }
+                            Label { text: qsTr("Wind"); color: "#9a9aa2" }
+                            Label { text: win.now ? Math.round(win.now.wind) + " km/h" : "–" }
+                            Label { text: qsTr("Gusts"); color: "#9a9aa2"; visible: win.place !== null }
+                            Label { text: win.now && win.place ? Math.round(win.now.gusts) + " km/h" : ""; visible: win.place !== null }
+                            Label { text: qsTr("Pressure"); color: "#9a9aa2"; visible: win.place !== null }
+                            Label { text: win.now && win.place ? Math.round(win.now.pressure) + " hPa" : ""; visible: win.place !== null }
+                            Label { text: qsTr("Sunrise"); color: "#9a9aa2"; visible: win.place !== null }
+                            Label {
+                                text: win.place && win.place.daily && win.place.daily.length ? win.fmtTime(win.place.daily[0].sunrise) : ""
+                                visible: win.place !== null
+                            }
+                            Label { text: qsTr("Sunset"); color: "#9a9aa2"; visible: win.place !== null }
+                            Label {
+                                text: win.place && win.place.daily && win.place.daily.length ? win.fmtTime(win.place.daily[0].sunset) : ""
+                                visible: win.place !== null
+                            }
+                            Label { text: qsTr("Places"); color: "#9a9aa2"; visible: win.place === null }
+                            Label { text: win.summary ? win.summary.count : ""; visible: win.place === null }
+                        }
+
+                        Item { Layout.fillHeight: true }
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 12
+
+                    Label { text: qsTr("Next 24 hours"); font.bold: true }
+
+                    ListView {
+                        id: hourList
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 116
+                        orientation: ListView.Horizontal
+                        spacing: 6
+                        clip: true
+                        model: win.hours()
+                        delegate: Rectangle {
+                            required property var modelData
+                            width: 66
+                            height: hourList.height
+                            radius: theme.radius + 4
+                            color: "#17171a"
+                            ColumnLayout {
+                                anchors.centerIn: parent
+                                spacing: 4
+                                Label { Layout.alignment: Qt.AlignHCenter; text: fmtTime(modelData.time); color: "#9a9aa2" }
+                                Label { Layout.alignment: Qt.AlignHCenter; text: modelData.icon; font.pixelSize: 22; color: theme.accent }
+                                Label { Layout.alignment: Qt.AlignHCenter; text: fmtTemp(modelData.temp); font.bold: true }
+                                Label {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    visible: modelData.precip >= 0
+                                    text: modelData.precip >= 0 ? Math.round(modelData.precip) + "%" : ""
+                                    color: "#7fb8ff"
+                                }
+                            }
+                        }
+                    }
+
+                    Label { text: qsTr("7 days"); font.bold: true }
+
+                    ListView {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: 6
+                        clip: true
+                        model: win.days()
+                        delegate: Rectangle {
+                            required property var modelData
+                            width: ListView.view.width
+                            height: 46
+                            radius: theme.radius + 4
+                            color: "#17171a"
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 14
+                                spacing: 12
+                                Label { Layout.preferredWidth: 96; text: fmtDay(modelData.date) }
+                                Label { text: modelData.icon; font.pixelSize: 20; color: theme.accent }
+                                Label { Layout.preferredWidth: 130; text: modelData.label; elide: Text.ElideRight; color: "#c8c8d0" }
+                                Label { Layout.preferredWidth: 36; text: fmtTemp(modelData.min); color: "#7fb8ff"; horizontalAlignment: Text.AlignRight }
+                                // Range bar on one scale for the whole week.
+                                Item {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 6
+                                    Rectangle {
+                                        color: "#2a2a30"
+                                        anchors.fill: parent
+                                        radius: 3
+                                    }
+                                    Rectangle {
+                                        readonly property real span: Math.max(1, win.weekMax - win.weekMin)
+                                        x: parent.width * (modelData.min - win.weekMin) / span
+                                        width: Math.max(4, parent.width * (modelData.max - modelData.min) / span)
+                                        height: parent.height
+                                        radius: 3
+                                        color: theme.accent
+                                    }
+                                }
+                                Label { Layout.preferredWidth: 36; text: fmtTemp(modelData.max) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: !win.hasForecast
+                text: backend.busy ? qsTr("Fetching the forecast…") : qsTr("No forecast yet. Press Space to fetch it.")
+                color: "#9a9aa2"
+                horizontalAlignment: Text.AlignHCenter
+                Layout.fillHeight: true
+                verticalAlignment: Text.AlignVCenter
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Space refresh · ← → switch view · A add place · Del remove place · ? shortcuts")
+                color: "#70707a"
+                font.pixelSize: 12
+            }
+        }
+    }
+
+    Popup {
+        id: addPopup
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(460, win.width - 48)
+        height: Math.min(420, win.height - 48)
+        padding: 16
+        onOpened: searchField.forceActiveFocus()
+        onClosed: {
+            searchField.text = ""
+            backend.search("")
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 10
+
+            Label { text: qsTr("Add a place"); font.bold: true; font.pixelSize: 16 }
+
+            TextField {
+                id: searchField
+                Layout.fillWidth: true
+                placeholderText: qsTr("City name")
+                onTextChanged: backend.search(text)
+                onAccepted: if (resultList.count > 0) { backend.addPlace(0); addPopup.close() }
+            }
+
+            ListView {
+                id: resultList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                model: backend.places
+                delegate: ItemDelegate {
+                    required property var modelData
+                    required property int index
+                    width: ListView.view.width
+                    text: modelData.name + " (" + modelData.latitude.toFixed(2) + ", " + modelData.longitude.toFixed(2) + ")"
+                    onClicked: {
+                        backend.addPlace(index)
+                        addPopup.close()
+                    }
+                }
+                Label {
+                    anchors.centerIn: parent
+                    visible: resultList.count === 0 && searchField.text.trim().length >= 2
+                    text: qsTr("No places found")
+                    color: "#9a9aa2"
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: win.helpVisible
+        color: "#cc0e0e10"
+
+        MouseArea { anchors.fill: parent; onClicked: win.helpVisible = false }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(420, win.width - 48)
+            height: helpColumn.implicitHeight + 40
+            radius: theme.radius + 8
+            color: "#17171a"
+
+            ColumnLayout {
+                id: helpColumn
+                anchors.fill: parent
+                anchors.margins: 20
+                spacing: 8
+
+                Label { text: qsTr("Shortcuts"); font.bold: true; font.pixelSize: 18 }
+                Label { text: qsTr("Space — refresh the forecast") }
+                Label { text: qsTr("← / → — switch between all places and each place") }
+                Label { text: qsTr("A — add a place") }
+                Label { text: qsTr("Del — remove the selected place") }
+                Label { text: qsTr("? — show or hide this list") }
+                Label { text: qsTr("Q — quit") }
+            }
+        }
+    }
+}

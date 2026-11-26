@@ -1,0 +1,6 @@
+[Unit]
+Description=Refresh the Skydeck forecast
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/skydeck --refresh

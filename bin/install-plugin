@@ -1,0 +1,50 @@
+#!/bin/sh
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+PLUGIN_ID="antti.skydeck"
+DEST="$HOME/.config/omarchy/plugins/$PLUGIN_ID"
+SHELL_JSON="$HOME/.config/omarchy/shell.json"
+
+rm -rf "$DEST"
+mkdir -p "$DEST"
+cp -r "$ROOT/plugin/." "$DEST/"
+
+# Move the widget into the center of the topbar, where Omarchy's weather pill
+# was, and turn that pill off. Only these entries change; the rest of the file
+# keeps its layout and key order.
+python3 - "$SHELL_JSON" "$PLUGIN_ID" <<'PY'
+import json, sys
+path, plugin_id = sys.argv[1], sys.argv[2]
+old_weather = "omarchy.weather"
+with open(path, encoding="utf-8") as f:
+    raw = f.read()
+data = json.loads(raw)
+bar = data.setdefault("bar", {})
+layout = bar.setdefault("layout", {})
+
+# Drop the widget from every section, then re-add it in the center cluster.
+for section in list(layout):
+    layout[section] = [item for item in layout[section] if item.get("id") != plugin_id]
+center = layout.setdefault("centerEnd", [])
+index = next((i for i, item in enumerate(center) if item.get("id") == old_weather), len(center))
+center.insert(index, {"id": plugin_id})
+
+# Remove Omarchy's weather pill from the bar and disable the plugin itself.
+layout["centerEnd"] = [item for item in center if item.get("id") != old_weather]
+disabled = data.setdefault("disabledPlugins", [])
+if old_weather not in disabled:
+    disabled.append(old_weather)
+
+indent = 2 if raw.startswith("{\n  ") else None
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=indent, ensure_ascii=False)
+    f.write("\n")
+PY
+
+# The shared forecast is refreshed by a user timer, so the topbar stays
+# current even when the app is closed.
+systemctl --user enable --now skydeck-refresh.timer >/dev/null 2>&1 || true
+
+omarchy-restart-shell >/dev/null 2>&1 || true
+echo "Installed $PLUGIN_ID to $DEST"

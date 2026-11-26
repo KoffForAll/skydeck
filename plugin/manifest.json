@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "antti.skydeck",
+  "name": "Skydeck",
+  "version": "0.1.0",
+  "author": "Antti",
+  "description": "Combined weather for your places, from the Skydeck app's shared forecast",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Skydeck",
+    "description": "Combined temperature and conditions for your saved places",
+    "category": "Info",
+    "defaultSection": "right",
+    "allowMultiple": false
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh the Skydeck forecast every 15 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+Unit=skydeck-refresh.service
+
+[Install]
+WantedBy=timers.target

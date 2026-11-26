@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Skydeck
+Name[fi]=Skydeck
+Comment=Weather for several places at once, with hourly and 7-day detail
+Comment[fi]=Sää useasta paikasta kerralla, tuntikohtaisesti ja 7 päivän ennusteella
+Exec=skydeck %f
+Icon=skydeck
+Terminal=false
+Categories=Utility;
+StartupWMClass=skydeck
