@@ -27,6 +27,7 @@
   "← / → — switch between all places and each place": "← / → — vaihda kaikkien paikkojen ja yksittäisen paikan välillä",
   "A — add a place": "A — lisää paikka",
   "Del — remove the selected place": "Del — poista valittu paikka",
+  "H — make the selected place the topbar's local weather": "H — tee valitusta paikasta topbarin paikallinen sää",
   "? — show or hide this list": "? — näytä tai piilota tämä lista",
   "Q — quit": "Q — lopeta",
   "Add a location first.": "Lisää ensin paikka.",

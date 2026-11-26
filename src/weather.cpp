@@ -135,7 +135,7 @@ int wttrCode(int wmo) {
 
 QList<Location> defaultLocations() {
     return {
-        {"Kuusankoski", 60.907, 26.62437},
+        {"Kuusankoski", 60.907, 26.62437, true},
         {"Helsinki", 60.1699, 24.9384},
         {"Tampere", 61.4978, 23.7610},
         {"Oulu", 65.0121, 25.4651},
@@ -156,7 +156,8 @@ QList<Location> loadLocations(const QString &path) {
         const QString name = object.value("name").toString().trimmed();
         if (name.isEmpty())
             continue;
-        out.append({name, object.value("latitude").toDouble(), object.value("longitude").toDouble()});
+        out.append({name, object.value("latitude").toDouble(), object.value("longitude").toDouble(),
+                    object.value("home").toBool()});
     }
     return out;
 }
@@ -166,7 +167,8 @@ bool saveLocations(const QString &path, const QList<Location> &locations, QStrin
     for (const auto &location : locations)
         array.append(QJsonObject{{"name", location.name},
                                  {"latitude", location.latitude},
-                                 {"longitude", location.longitude}});
+                                 {"longitude", location.longitude},
+                                 {"home", location.home}});
     return writeState(path, QJsonObject{{"locations", array}}, error);
 }
 
@@ -252,14 +254,8 @@ Aggregate aggregate(const QList<LocationWeather> &items, const QDateTime &at) {
 
     // Chance of rain in the hour closest to `at`, averaged over the places.
     double precipSum = 0;
-    for (const auto *item : ok) {
-        const Hour *nearest = nullptr;
-        for (const auto &hour : item->hourly)
-            if (!nearest || std::abs(hour.time.secsTo(at)) < std::abs(nearest->time.secsTo(at)))
-                nearest = &hour;
-        if (nearest)
-            precipSum += nearest->precipChance;
-    }
+    for (const auto *item : ok)
+        precipSum += precipAt(*item, at);
     now.precip = precipSum / n;
 
     // Hours and days are kept only where every location has a forecast for them.
@@ -313,7 +309,36 @@ Aggregate aggregate(const QList<LocationWeather> &items, const QDateTime &at) {
     return out;
 }
 
+double precipAt(const LocationWeather &item, const QDateTime &at) {
+    const Hour *nearest = nullptr;
+    for (const auto &hour : item.hourly)
+        if (!nearest || std::abs(hour.time.secsTo(at)) < std::abs(nearest->time.secsTo(at)))
+            nearest = &hour;
+    return nearest ? nearest->precipChance : 0;
+}
+
 QJsonObject stateJson(const QList<LocationWeather> &items, const Aggregate &combined, const QDateTime &updated) {
+    // The topbar shows one place: the home place, or the first one without a home.
+    const LocationWeather *local = nullptr;
+    for (const auto &item : items)
+        if (item.ok && item.location.home && !local)
+            local = &item;
+    for (const auto &item : items)
+        if (item.ok && !local)
+            local = &item;
+    QJsonObject localJson;
+    if (local) {
+        const Current &c = local->current;
+        localJson = QJsonObject{
+            {"name", local->location.name},
+            {"temp", c.temp},
+            {"wind", c.wind},
+            {"precip", precipAt(*local, updated)},
+            {"icon", weatherGlyph(wttrCode(c.code), !c.isDay)},
+            {"label", weatherLabel(c.code)},
+        };
+    }
+
     const Summary &now = combined.now;
     QJsonObject summary{
         {"count", now.count},
@@ -335,6 +360,7 @@ QJsonObject stateJson(const QList<LocationWeather> &items, const Aggregate &comb
             {"name", item.location.name},
             {"latitude", item.location.latitude},
             {"longitude", item.location.longitude},
+            {"home", item.location.home},
             {"ok", item.ok},
             {"error", item.error},
         };
@@ -408,6 +434,7 @@ QJsonObject stateJson(const QList<LocationWeather> &items, const Aggregate &comb
     return QJsonObject{
         {"updated", updated.toSecsSinceEpoch()},
         {"summary", summary},
+        {"local", localJson},
         {"locations", locations},
         {"hourly", hourly},
         {"daily", daily},

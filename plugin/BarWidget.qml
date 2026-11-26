@@ -6,7 +6,7 @@ import qs.Commons
 import qs.Ui as Ui
 
 // Bar pill for Skydeck, styled like the battery pill (icon, then value): the
-// combined temperature from the forecast the app (or its refresh timer) writes
+// home place's temperature from the forecast the app (or its refresh timer) writes
 // to ~/.local/state/skydeck/state.json. The file is watched, so the pill follows
 // every refresh without the app being open.
 // Left click opens the app; right click refreshes the forecast now.
@@ -15,23 +15,25 @@ Ui.BarWidget {
   moduleName: "antti.skydeck"
 
   property var forecast: ({})
-  readonly property var summary: forecast.summary || null
-  readonly property bool hasData: summary !== null && Number(summary.count) > 0
+  // The topbar shows one place, the home place (see Backend::setHome), not the average.
+  readonly property var local: forecast.local || null
+  readonly property bool hasData: local !== null
 
-  readonly property string icon: hasData ? summary.icon : ""
+  readonly property string icon: hasData ? local.icon : ""
+
   // Temperature, wind (km/h), and chance of rain, the same way the battery pill
   // shows its value next to the icon.
   readonly property string temperature: hasData
-    ? [I18n.formatNumber(Math.round(summary.temp)) + "°",
-       I18n.formatNumber(Math.round(summary.wind)) + " km/h",
-       I18n.formatNumber(Math.round(summary.precip)) + "%"].join("  ")
+    ? [I18n.formatNumber(Math.round(local.temp)) + "°",
+       I18n.formatNumber(Math.round(local.wind)) + " km/h",
+       I18n.formatNumber(Math.round(local.precip)) + "%"].join("  ")
     : ""
 
-  // One line per place that has a forecast, shown on hover.
+  // One line per place that has a forecast, shown on hover; the home place first.
   readonly property string tooltip: {
     if (!hasData) return ""
     return (forecast.locations || []).filter(function(l) { return l.ok }).map(function(l) {
-      return l.name + "  " + Math.round(l.current.temp) + "°  " + l.current.label
+      return (l.home ? "⌂ " : "  ") + l.name + "  " + Math.round(l.current.temp) + "°  " + l.current.label
     }).join("\n")
   }
 

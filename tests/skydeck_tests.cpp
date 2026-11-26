@@ -72,13 +72,15 @@ private slots:
     {
         QTemporaryDir dir;
         const QString path = dir.filePath("locations.json");
-        QList<Location> saved{{"Oulu", 65.0121, 25.4651}, {"Turku", 60.4518, 22.2666}};
+        QList<Location> saved{{"Oulu", 65.0121, 25.4651, true}, {"Turku", 60.4518, 22.2666}};
         QVERIFY(saveLocations(path, saved));
 
         const auto loaded = loadLocations(path);
         QCOMPARE(loaded.size(), 2);
         QCOMPARE(loaded.at(1).name, QString("Turku"));
         QCOMPARE(loaded.at(0).latitude, 65.0121);
+        QVERIFY(loaded.at(0).home);
+        QVERIFY(!loaded.at(1).home);
     }
 
     void requestListsEveryLocation()
@@ -150,6 +152,22 @@ private slots:
         const auto at = QDateTime::fromString("2026-11-26T15:30:00Z", Qt::ISODate);
         // 15:00 is the nearest hour for both places: 10% and 70%.
         QCOMPARE(aggregate(items, at).now.precip, 40.0);
+    }
+
+    void topbarShowsTheHomePlace()
+    {
+        const auto items = parseForecast(kTwoPlaces, {{"A", 60.9, 26.6, false}, {"B", 65.0, 25.4, true}});
+        const QJsonObject state = stateJson(items, aggregate(items), QDateTime::fromSecsSinceEpoch(1000, QTimeZone::utc()));
+        const QJsonObject local = state.value("local").toObject();
+        QCOMPARE(local.value("name").toString(), QString("B"));
+        QCOMPARE(local.value("temp").toDouble(), 4.0);
+    }
+
+    void topbarFallsBackToTheFirstPlace()
+    {
+        const auto items = parseForecast(kTwoPlaces, {{"A", 60.9, 26.6}, {"B", 65.0, 25.4}});
+        const QJsonObject state = stateJson(items, aggregate(items), QDateTime::fromSecsSinceEpoch(1000, QTimeZone::utc()));
+        QCOMPARE(state.value("local").toObject().value("name").toString(), QString("A"));
     }
 
     void aggregatesOnlyHoursEveryPlaceHas()

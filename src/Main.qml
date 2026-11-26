@@ -96,6 +96,12 @@ ApplicationWindow {
     Shortcut { sequence: "Right"; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: win.cycle(1) }
     Shortcut { sequence: "A"; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: addPopup.open() }
     Shortcut {
+        sequence: "H"
+        context: Qt.ApplicationShortcut
+        enabled: !win.typing && win.place !== null
+        onActivated: backend.setHome(win.selected)
+    }
+    Shortcut {
         sequences: ["Delete", "Backspace"]
         context: Qt.ApplicationShortcut
         enabled: !win.typing && win.place !== null
@@ -169,7 +175,7 @@ ApplicationWindow {
                 spacing: 8
 
                 Repeater {
-                    model: [qsTr("All places")].concat(win.places.map(function (p) { return p.name }))
+                    model: [qsTr("All places")].concat(win.places.map(function (p) { return p.home ? p.name + " ⌂" : p.name }))
                     delegate: Button {
                         required property int index
                         required property string modelData
@@ -445,6 +451,7 @@ ApplicationWindow {
                 Label { text: qsTr("Space — refresh the forecast") }
                 Label { text: qsTr("← / → — switch between all places and each place") }
                 Label { text: qsTr("A — add a place") }
+                Label { text: qsTr("H — make the selected place the topbar's local weather") }
                 Label { text: qsTr("Del — remove the selected place") }
                 Label { text: qsTr("? — show or hide this list") }
                 Label { text: qsTr("Q — quit") }

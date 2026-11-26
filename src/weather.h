@@ -11,6 +11,7 @@ struct Location {
     QString name;
     double latitude = 0;
     double longitude = 0;
+    bool home = false;
 };
 
 struct Current {
@@ -85,6 +86,8 @@ bool saveLocations(const QString &path, const QList<Location> &locations, QStrin
 
 QString forecastUrl();
 QUrl forecastRequestUrl(const QList<Location> &locations);
+double precipAt(const LocationWeather &item, const QDateTime &at);
+
 QList<LocationWeather> parseForecast(const QByteArray &json, const QList<Location> &requested, QString *error = nullptr);
 Aggregate aggregate(const QList<LocationWeather> &items,
                     const QDateTime &at = QDateTime::currentDateTimeUtc());

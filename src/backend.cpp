@@ -17,7 +17,8 @@ QVariantList toVariantList(const QList<Location> &list) {
     for (const auto &location : list)
         out.append(QVariantMap{{"name", location.name},
                                {"latitude", location.latitude},
-                               {"longitude", location.longitude}});
+                               {"longitude", location.longitude},
+                               {"home", location.home}});
     return out;
 }
 
@@ -155,6 +156,17 @@ void Backend::addPlace(int index) {
     saveLocations(m_configPath, m_locations);
     emit locationsChanged();
     emit placesChanged();
+    refresh();
+}
+
+void Backend::setHome(int index) {
+    if (index < 0 || index >= m_locations.size())
+        return;
+    for (auto &location : m_locations)
+        location.home = false;
+    m_locations[index].home = true;
+    saveLocations(m_configPath, m_locations);
+    emit locationsChanged();
     refresh();
 }
 
