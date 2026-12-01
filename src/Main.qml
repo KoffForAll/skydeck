@@ -17,19 +17,25 @@ ApplicationWindow {
     Material.accent: theme.accent
     Material.roundedScale: theme.radius
 
-    // -1 is the combined view; 0…n-1 picks one of the saved places.
-    property int selected: -1
+    // 0…n-1 picks one of the saved places.
+    property int selected: 0
     property bool helpVisible: false
+    property bool viewReady: false
 
     readonly property var forecast: backend.data
     readonly property var places: forecast.locations ? forecast.locations : []
-    readonly property var summary: forecast.summary ? forecast.summary : null
-    readonly property bool hasForecast: summary !== null && summary.count > 0
+    // The home place is what Skydeck opens with.
+    readonly property int homeIndex: {
+        for (var i = 0; i < places.length; i++)
+            if (places[i].home) return i
+        return places.length > 0 ? 0 : -1
+    }
+    readonly property bool hasForecast: places.length > 0
     readonly property var place: selected >= 0 && selected < places.length ? places[selected] : null
-    readonly property var now: place ? (place.ok ? place.current : null) : summary
-    readonly property var todayRange: place
-        ? (place.daily && place.daily.length > 0 ? { min: place.daily[0].min, max: place.daily[0].max } : null)
-        : (summary ? { min: summary.min, max: summary.max } : null)
+    readonly property var now: place && place.ok ? place.current : null
+    readonly property var todayRange: place && place.daily && place.daily.length > 0
+        ? { min: place.daily[0].min, max: place.daily[0].max }
+        : null
     readonly property bool typing: addPopup.opened
 
     function fmtTemp(value) {
@@ -46,33 +52,47 @@ ApplicationWindow {
     }
 
     function cycle(step) {
-        const slots = places.length + 1
-        selected = ((selected + 1 + step) % slots + slots) % slots - 1
+        if (places.length === 0) return
+        selected = ((selected + step) % places.length + places.length) % places.length
+    }
+
+    // The place list arrives with the first forecast, so the home view is picked
+    // here rather than in an initial property value.
+    onPlacesChanged: {
+        if (places.length === 0) return
+        if (!viewReady) {
+            selected = homeIndex
+            viewReady = true
+            return
+        }
+        // Deleting a tab must not leave the view pointing past the end.
+        if (selected >= places.length) selected = places.length - 1
+        else if (selected < 0) selected = 0
     }
 
     function hours() {
-        const source = place ? (place.hourly || []) : (forecast.hourly || [])
+        const source = place ? (place.hourly || []) : []
         return source.slice(0, 24).map(function (h) {
             return {
                 time: h.time,
-                temp: place ? h.temp : h.mean,
+                temp: h.temp,
                 icon: h.icon,
-                precip: place ? h.precip : -1
+                precip: h.precip
             }
         })
     }
 
     function days() {
-        const source = place ? (place.daily || []) : (forecast.daily || [])
+        const source = place ? (place.daily || []) : []
         return source.map(function (d) {
             return {
                 date: d.date,
-                max: place ? d.max : d.meanMax,
-                min: place ? d.min : d.meanMin,
+                max: d.max,
+                min: d.min,
                 icon: d.icon,
                 label: d.label,
-                sunrise: place ? d.sunrise : -1,
-                sunset: place ? d.sunset : -1
+                sunrise: d.sunrise,
+                sunset: d.sunset
             }
         })
     }
@@ -105,10 +125,8 @@ ApplicationWindow {
         sequences: ["Delete", "Backspace"]
         context: Qt.ApplicationShortcut
         enabled: !win.typing && win.place !== null
-        onActivated: {
-            backend.removeLocation(win.selected)
-            win.selected = -1
-        }
+        // The tab list shrinks; onPlacesChanged keeps the selection inside it.
+        onActivated: backend.removeLocation(win.selected)
     }
     Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = false }
 
@@ -169,21 +187,21 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
             }
 
-            // Combined view first, then one tab per saved place.
+            // One tab per saved place; the home place is marked with ⌂.
             Flow {
                 Layout.fillWidth: true
                 spacing: 8
 
                 Repeater {
-                    model: [qsTr("All places")].concat(win.places.map(function (p) { return p.home ? p.name + " ⌂" : p.name }))
+                    model: win.places.map(function (p) { return p.home ? p.name + " ⌂" : p.name })
                     delegate: Button {
                         required property int index
                         required property string modelData
                         text: modelData
                         checkable: true
-                        checked: win.selected === index - 1
+                        checked: win.selected === index
                         flat: !checked
-                        onClicked: win.selected = index - 1
+                        onClicked: win.selected = index
                     }
                 }
             }
@@ -208,7 +226,7 @@ ApplicationWindow {
 
                         Label {
                             Layout.fillWidth: true
-                            text: win.place ? win.place.name : qsTr("All places")
+                            text: win.place ? win.place.name : ""
                             font.pixelSize: 18
                             font.bold: true
                             elide: Text.ElideRight
@@ -262,8 +280,6 @@ ApplicationWindow {
                                 text: win.place && win.place.daily && win.place.daily.length ? win.fmtTime(win.place.daily[0].sunset) : ""
                                 visible: win.place !== null
                             }
-                            Label { text: qsTr("Places"); color: "#9a9aa2"; visible: win.place === null }
-                            Label { text: win.summary ? win.summary.count : ""; visible: win.place === null }
                         }
 
                         Item { Layout.fillHeight: true }
@@ -367,7 +383,7 @@ ApplicationWindow {
 
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Space refresh · ← → switch view · A add place · Del remove place · ? shortcuts")
+                text: qsTr("Space refresh · ← → switch place · A add place · Del remove place · ? shortcuts")
                 color: "#70707a"
                 font.pixelSize: 12
             }
@@ -449,7 +465,7 @@ ApplicationWindow {
 
                 Label { text: qsTr("Shortcuts"); font.bold: true; font.pixelSize: 18 }
                 Label { text: qsTr("Space — refresh the forecast") }
-                Label { text: qsTr("← / → — switch between all places and each place") }
+                Label { text: qsTr("← / → — switch between saved places") }
                 Label { text: qsTr("A — add a place") }
                 Label { text: qsTr("H — make the selected place the topbar's local weather") }
                 Label { text: qsTr("Del — remove the selected place") }

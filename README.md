@@ -1,9 +1,13 @@
 # Skydeck
 
-Weather for several places at once. Skydeck shows every saved place side by side,
-a combined view (average, range, and consensus conditions), a 24-hour forecast,
-and a 7-day forecast with a range bar per day. A topbar widget shows the combined
-temperature and hovers a line per place.
+Weather for several places. Skydeck gives every saved place its own tab with the
+current conditions, a 24-hour forecast, and a 7-day forecast with a range bar per
+day. A topbar widget shows the home place's temperature and hovers a line per
+place.
+
+A fresh install comes with the home town (Kuusankoski) as the first tab, and the
+app opens on it. Further places are one `A` press away, and the home place is
+marked with `⌂`.
 
 Data comes from [Open-Meteo](https://open-meteo.com/) (free, no key).
 
@@ -15,14 +19,16 @@ Data comes from [Open-Meteo](https://open-meteo.com/) (free, no key).
 | Key | Action |
 | --- | --- |
 | Space | refresh the forecast |
-| ← / → | switch between all places and each place |
+| ← / → | switch between saved places |
 | A | add a place (search by name) |
 | Del | remove the selected place |
 | ? | shortcut list |
 | Q | quit |
 
-Places are kept in `~/.config/skydeck/locations.json`. The latest forecast is in
-`~/.local/state/skydeck/state.json`, which the topbar widget reads.
+Places are kept in `~/.config/skydeck/locations.json`; when that file is missing
+or unreadable, Skydeck falls back to the built-in default (Kuusankoski as the home
+place). The latest forecast is in `~/.local/state/skydeck/state.json`, which the
+topbar widget reads.
 
 ## Build and install
 

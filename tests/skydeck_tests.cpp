@@ -62,10 +62,20 @@ private slots:
         QCOMPARE(backend.locations().size(), defaultLocations().size());
     }
 
-    void defaultsCoverFivePlaces()
+    void defaultStartsWithHomeTown()
     {
-        QVERIFY(defaultLocations().size() >= 5);
-        QCOMPARE(defaultLocations().first().name, QString("Kuusankoski"));
+        const auto defaults = defaultLocations();
+        QCOMPARE(defaults.size(), 6);
+        QCOMPARE(defaults.first().name, QString("Kuusankoski"));
+        QVERIFY(defaults.first().home);
+
+        // Exactly one default place is flagged as the home town.
+        int homes = 0;
+        for (const auto &location : defaults) {
+            if (location.home)
+                ++homes;
+        }
+        QCOMPARE(homes, 1);
     }
 
     void locationsRoundTrip()
