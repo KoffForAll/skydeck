@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QVariantList>
 #include <QVariantMap>
+#include <QVector>
 
 #include "weather.h"
 
@@ -18,6 +19,7 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantMap data READ data NOTIFY dataChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
 
 public:
     explicit Backend(const QString &configPath = {}, const QString &statePath = {}, QObject *parent = nullptr);
@@ -27,6 +29,7 @@ public:
     QVariantMap data() const { return m_data; }
     bool busy() const { return m_busy; }
     QString error() const { return m_error; }
+    QString notice() const { return m_notice; }
 
     Q_INVOKABLE void primaryAction();
     Q_INVOKABLE void refresh();
@@ -41,20 +44,41 @@ signals:
     void dataChanged();
     void busyChanged();
     void errorChanged();
+    void noticeChanged();
     void refreshFinished(bool ok);
 
 private:
-    void finishRefresh(QNetworkReply *reply, const QList<Location> &requested);
+    struct Fetch {
+        WeatherSource source = WeatherSource::OpenMeteo;
+        QUrl url;
+        QList<Location> locations;
+        QList<int> indexes;
+        QNetworkReply *reply = nullptr;
+        bool ok = false;
+        QString error;
+        QList<LocationWeather> results;
+    };
+
+    void fetchFinished(int index, QNetworkReply *reply);
+    void finishFetches();
+    QList<SourceStatus> sourceStatuses() const;
+    QList<LocationWeather> mergeByLocation() const;
     void setBusy(bool busy);
     void setError(const QString &error);
+    void setNotice(const QString &notice);
 
     QString m_configPath;
     QString m_statePath;
     QList<Location> m_locations;
+    QList<Location> m_requested;
     QList<Location> m_places;
     QVariantMap m_data;
     QNetworkAccessManager m_net;
     QNetworkReply *m_searchReply = nullptr;
+    QVector<Fetch> m_fetches;
+    int m_pending = 0;
+    int m_generation = 0;
     bool m_busy = false;
     QString m_error;
+    QString m_notice;
 };

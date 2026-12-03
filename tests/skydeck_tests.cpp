@@ -38,6 +38,59 @@ const char kTwoPlaces[] = R"json([
   }
 ])json";
 
+// One Yr.no place: hourly rain, then a clear hour.
+const char kYrPlace[] = R"json({
+  "properties": {"timeseries": [
+    {"time": "2026-12-03T05:00:00Z", "data": {
+      "instant": {"details": {"air_temperature": 6.0, "relative_humidity": 98.0,
+                              "wind_speed": 2.0, "air_pressure_at_sea_level": 1012.0}},
+      "next_1_hours": {"summary": {"symbol_code": "rain"},
+                       "details": {"precipitation_amount": 1.0}}}},
+    {"time": "2026-12-03T06:00:00Z", "data": {
+      "instant": {"details": {"air_temperature": 5.0, "relative_humidity": 97.0,
+                              "wind_speed": 3.0, "air_pressure_at_sea_level": 1011.0}},
+      "next_1_hours": {"summary": {"symbol_code": "clearsky_day"},
+                       "details": {"precipitation_amount": 0.0}}}}
+  ]}
+})json";
+
+// One FMI (WeatherSymbol3) place: heavy rain, then clear. Strip the
+// namespaces here: the parser matches local element names, and this keeps
+// the fixture readable and moc-friendly.
+const char kFmiPlace[] =
+    "<FeatureCollection>"
+    "<member><BsWfsElement>"
+    "<Time>2026-12-03T05:00:00Z</Time>"
+    "<ParameterName>temperature</ParameterName>"
+    "<ParameterValue>6.0</ParameterValue>"
+    "<ParameterName>windspeedms</ParameterName>"
+    "<ParameterValue>2.0</ParameterValue>"
+    "<ParameterName>humidity</ParameterName>"
+    "<ParameterValue>98.0</ParameterValue>"
+    "<ParameterName>precipitation1h</ParameterName>"
+    "<ParameterValue>1.0</ParameterValue>"
+    "<ParameterName>pressure</ParameterName>"
+    "<ParameterValue>1012.0</ParameterValue>"
+    "<ParameterName>weathersymbol3</ParameterName>"
+    "<ParameterValue>33.0</ParameterValue>"
+    "</BsWfsElement></member>"
+    "<member><BsWfsElement>"
+    "<Time>2026-12-03T06:00:00Z</Time>"
+    "<ParameterName>temperature</ParameterName>"
+    "<ParameterValue>5.0</ParameterValue>"
+    "<ParameterName>windspeedms</ParameterName>"
+    "<ParameterValue>3.0</ParameterValue>"
+    "<ParameterName>humidity</ParameterName>"
+    "<ParameterValue>97.0</ParameterValue>"
+    "<ParameterName>precipitation1h</ParameterName>"
+    "<ParameterValue>0.0</ParameterValue>"
+    "<ParameterName>pressure</ParameterName>"
+    "<ParameterValue>1011.0</ParameterValue>"
+    "<ParameterName>weathersymbol3</ParameterName>"
+    "<ParameterValue>1.0</ParameterValue>"
+    "</BsWfsElement></member>"
+    "</FeatureCollection>";
+
 }  // namespace
 
 class SkydeckTests : public QObject {
@@ -141,6 +194,124 @@ private slots:
         QString error;
         QVERIFY(parseForecast("not json", {{"X", 1, 1}}, &error).isEmpty());
         QVERIFY(!error.isEmpty());
+    }
+
+    void parsesAYrForecast()
+    {
+        const auto items = parseSourceResponse(WeatherSource::Yr, kYrPlace, {{"A", 60.9, 26.6}});
+        QCOMPARE(items.size(), 1);
+        QVERIFY(items.first().ok);
+        QCOMPARE(items.first().source, QString("Yr"));
+        QCOMPARE(items.first().hourly.size(), 2);
+        // "rain" is moderate continuous rain in WMO terms.
+        QCOMPARE(items.first().hourly.at(0).code, 63);
+        QCOMPARE(items.first().hourly.at(0).precipMm, 1.0);
+        QCOMPARE(items.first().hourly.at(0).precipChance, 80.0);
+        QCOMPARE(items.first().hourly.at(1).code, 0);
+        QVERIFY(qAbs(items.first().hourly.at(0).wind - 7.2) < 0.001);
+        QCOMPARE(items.first().daily.size(), 1);
+        QCOMPARE(items.first().daily.first().max, 6.0);
+        QCOMPARE(items.first().daily.first().min, 5.0);
+        QCOMPARE(items.first().daily.first().precipSum, 1.0);
+        QVERIFY(items.first().current.hasFeels);
+        QVERIFY(items.first().current.hasPressure);
+        QVERIFY(!items.first().current.hasGusts);
+    }
+
+    void parsesAnFmiForecast()
+    {
+        const auto items = parseSourceResponse(WeatherSource::Fmi, kFmiPlace, {{"A", 60.9, 26.6}});
+        QCOMPARE(items.size(), 1);
+        QVERIFY(items.first().ok);
+        QCOMPARE(items.first().source, QString("FMI"));
+        QCOMPARE(items.first().hourly.size(), 2);
+        // WeatherSymbol3 33 is heavy rain; 1 is clear.
+        QCOMPARE(items.first().hourly.at(0).code, 65);
+        QCOMPARE(items.first().hourly.at(1).code, 0);
+        QVERIFY(qAbs(items.first().hourly.at(0).wind - 7.2) < 0.001);
+        QCOMPARE(items.first().daily.size(), 1);
+        QCOMPARE(items.first().daily.first().max, 6.0);
+        QCOMPARE(items.first().daily.first().min, 5.0);
+        QCOMPARE(items.first().daily.first().precipSum, 1.0);
+    }
+
+    void mergesSourcesIntoOneConsensus()
+    {
+        const Location place{"A", 60.9, 26.6};
+        const auto openMeteo = parseForecast(kTwoPlaces, {place, {"B", 65.0, 25.4}}).first();
+        const auto yr = parseSourceResponse(WeatherSource::Yr, kYrPlace, {place}).first();
+
+        const auto merged = mergePlace(place, {openMeteo, yr});
+        QVERIFY(merged.ok);
+        QCOMPARE(merged.sources.size(), 2);
+        QVERIFY(merged.sources.contains("Open-Meteo"));
+        QVERIFY(merged.sources.contains("Yr"));
+        QCOMPARE(merged.current.temp, (openMeteo.current.temp + yr.current.temp) / 2.0);
+        // The samples are a week apart, so both days survive the merge.
+        QCOMPARE(merged.daily.size(), 2);
+        // Open-Meteo supplies the sun times the other two lack.
+        bool hasSun = false;
+        for (const auto &day : merged.daily)
+            hasSun = hasSun || day.sunrise.isValid();
+        QVERIFY(hasSun);
+    }
+
+    void mergeSurvivesAFailedSource()
+    {
+        const Location place{"A", 60.9, 26.6};
+        const auto openMeteo = parseForecast(kTwoPlaces, {place, {"B", 65.0, 25.4}}).first();
+        LocationWeather failed;
+        failed.location = place;
+        failed.source = "Yr";
+        failed.error = "offline";
+
+        const auto merged = mergePlace(place, {failed, openMeteo});
+        QVERIFY(merged.ok);
+        QCOMPARE(merged.sources, QStringList{"Open-Meteo"});
+        QCOMPARE(merged.current.temp, openMeteo.current.temp);
+    }
+
+    void mergeKeepsTheLongestHorizon()
+    {
+        // A short model (FMI reaches ~50 h) must not trim the week the other
+        // sources reach, and days beyond seven are dropped.
+        const Location place{"A", 60.9, 26.6};
+        auto shortSource = parseForecast(kTwoPlaces, {place, {"B", 65.0, 25.4}}).first();
+
+        auto longSource = shortSource;
+        longSource.source = "Yr";
+        longSource.daily.clear();
+        for (int i = 0; i < 8; ++i) {
+            Day day;
+            day.date = QDate(2026, 11, 26).addDays(i).toString(Qt::ISODate);
+            day.max = 1 + i;
+            day.min = -3 + i;
+            day.code = 3;
+            day.synthesized = true;
+            longSource.daily.append(day);
+        }
+
+        const auto merged = mergePlace(place, {shortSource, longSource});
+        QCOMPARE(merged.daily.size(), 7);
+        QCOMPARE(merged.daily.first().date, QString("2026-11-26"));
+    }
+
+    void stateReportsSourceHealth()
+    {
+        const auto items = parseForecast(kTwoPlaces, {{"A", 60.9, 26.6}, {"B", 65.0, 25.4}});
+        const QList<SourceStatus> statuses{
+            {WeatherSource::OpenMeteo, true, {}},
+            {WeatherSource::Yr, false, "offline"},
+            {WeatherSource::Fmi, true, {}},
+        };
+        const QJsonObject state = stateJson(items, aggregate(items),
+                                            QDateTime::fromSecsSinceEpoch(1000, QTimeZone::utc()), statuses);
+        const QJsonArray sources = state.value("sources").toArray();
+        QCOMPARE(sources.size(), 3);
+        QCOMPARE(sources.at(1).toObject().value("name").toString(), QString("Yr"));
+        QCOMPARE(sources.at(1).toObject().value("ok").toBool(), false);
+        QCOMPARE(state.value("locations").toArray().at(0).toObject()
+                     .value("sources").toArray().at(0).toString(), QString("Open-Meteo"));
     }
 
     void aggregatesCurrentConditions()

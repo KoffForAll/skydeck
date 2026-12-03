@@ -6,10 +6,13 @@
 #include <QJsonDocument>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QTimer>
 #include <QUrlQuery>
+#include <algorithm>
 
 namespace {
 
+// Yr's terms ask clients to identify themselves.
 const char kUserAgent[] = "Skydeck/0.1.0";
 
 QVariantList toVariantList(const QList<Location> &list) {
@@ -23,10 +26,11 @@ QVariantList toVariantList(const QList<Location> &list) {
     return out;
 }
 
-QNetworkRequest jsonRequest(const QUrl &url) {
+QNetworkRequest sourceRequest(const QUrl &url) {
     QNetworkRequest request(url);
-    // Open-Meteo refuses the default curl-style agent, so identify the app.
+    // Open-Meteo refuses the default curl-style agent, and Yr asks for one.
     request.setRawHeader("User-Agent", kUserAgent);
+    request.setRawHeader("Accept", "application/json, application/xml, text/xml, */*");
     return request;
 }
 
@@ -65,32 +69,164 @@ void Backend::refresh() {
     }
 
     setBusy(true);
-    const QList<Location> requested = m_locations;
-    QNetworkReply *reply = m_net.get(jsonRequest(forecastRequestUrl(requested)));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, requested] {
-        finishRefresh(reply, requested);
-    });
+    setError(QString());
+    setNotice(QString());
+
+    m_requested = m_locations;
+    ++m_generation;
+    const int generation = m_generation;
+    m_fetches.clear();
+    m_pending = 0;
+
+    const QList<SourceRequest> requests = sourceRequests(m_requested);
+    for (const auto &request : requests) {
+        Fetch fetch;
+        fetch.source = request.source;
+        fetch.url = request.url;
+        fetch.indexes = request.indexes;
+        for (int index : request.indexes) {
+            if (index >= 0 && index < m_requested.size())
+                fetch.locations.append(m_requested.at(index));
+        }
+        m_fetches.append(fetch);
+    }
+
+    // Every source runs at once: one batched Open-Meteo call and one call per
+    // place for Yr and FMI.
+    for (int i = 0; i < m_fetches.size(); ++i) {
+        QNetworkReply *reply = m_net.get(sourceRequest(m_fetches[i].url));
+        m_fetches[i].reply = reply;
+        ++m_pending;
+        // A hung source must not leave the app busy forever.
+        QTimer::singleShot(20000, reply, [reply] {
+            if (reply->isRunning())
+                reply->abort();
+        });
+        connect(reply, &QNetworkReply::finished, this, [this, i, reply, generation] {
+            if (generation != m_generation) {
+                reply->deleteLater();
+                return;
+            }
+            fetchFinished(i, reply);
+        });
+    }
 }
 
-void Backend::finishRefresh(QNetworkReply *reply, const QList<Location> &requested) {
+void Backend::fetchFinished(int index, QNetworkReply *reply) {
+    if (index < 0 || index >= m_fetches.size()) {
+        reply->deleteLater();
+        return;
+    }
+    Fetch &fetch = m_fetches[index];
+    if (fetch.reply != reply) {
+        reply->deleteLater();
+        return;
+    }
+
+    const QByteArray body = reply->readAll();
+    const QNetworkReply::NetworkError error = reply->error();
+    const QString errorString = reply->errorString();
     reply->deleteLater();
-    if (reply->error() != QNetworkReply::NoError) {
+
+    if (error != QNetworkReply::NoError) {
+        fetch.ok = false;
+        fetch.error = error == QNetworkReply::OperationCanceledError
+                          ? tr("The request timed out.")
+                          : errorString;
+    } else {
+        QString parseError;
+        fetch.results = parseSourceResponse(fetch.source, body, fetch.locations, &parseError);
+        fetch.ok = !fetch.results.isEmpty();
+        fetch.error = parseError;
+    }
+
+    if (--m_pending > 0)
+        return;
+    finishFetches();
+}
+
+QList<SourceStatus> Backend::sourceStatuses() const {
+    QList<SourceStatus> out;
+    for (WeatherSource source : {WeatherSource::OpenMeteo, WeatherSource::Yr, WeatherSource::Fmi}) {
+        SourceStatus status;
+        status.source = source;
+        bool seen = false;
+        for (const auto &fetch : m_fetches) {
+            if (fetch.source != source)
+                continue;
+            seen = true;
+            if (!fetch.ok) {
+                if (status.error.isEmpty())
+                    status.error = fetch.error;
+                continue;
+            }
+            for (const auto &result : fetch.results) {
+                if (result.ok) {
+                    status.ok = true;
+                } else if (status.error.isEmpty()) {
+                    status.error = result.error;
+                }
+            }
+        }
+        if (!seen)
+            status.error = tr("Not requested.");
+        out.append(status);
+    }
+    return out;
+}
+
+QList<LocationWeather> Backend::mergeByLocation() const {
+    // perPlace[i] collects the providers that answered for location i.
+    QList<QList<LocationWeather>> perPlace(m_requested.size());
+    for (const auto &fetch : m_fetches) {
+        if (!fetch.ok)
+            continue;
+        const int count = std::min(fetch.results.size(), fetch.indexes.size());
+        for (int i = 0; i < count; ++i) {
+            const int place = fetch.indexes.at(i);
+            if (place >= 0 && place < perPlace.size() && fetch.results.at(i).ok)
+                perPlace[place].append(fetch.results.at(i));
+        }
+    }
+
+    QList<LocationWeather> out;
+    for (int i = 0; i < m_requested.size(); ++i)
+        out.append(mergePlace(m_requested.at(i), perPlace.at(i)));
+    return out;
+}
+
+void Backend::finishFetches() {
+    const QList<SourceStatus> statuses = sourceStatuses();
+    const QList<LocationWeather> items = mergeByLocation();
+
+    bool anyOk = false;
+    QStringList errors;
+    for (const auto &item : items) {
+        if (item.ok)
+            anyOk = true;
+        else if (!item.error.isEmpty())
+            errors << item.error;
+    }
+
+    if (!anyOk) {
         setBusy(false);
-        setError(tr("Could not reach Open-Meteo: %1").arg(reply->errorString()));
+        setNotice(QString());
+        QString detail;
+        for (const auto &status : statuses) {
+            if (!status.ok && !status.error.isEmpty()) {
+                detail = status.error;
+                break;
+            }
+        }
+        if (detail.isEmpty() && !errors.isEmpty())
+            detail = errors.first();
+        setError(tr("Could not reach any weather source: %1")
+                     .arg(detail.isEmpty() ? tr("no answer") : detail));
         emit refreshFinished(false);
         return;
     }
 
-    QString parseError;
-    const auto items = parseForecast(reply->readAll(), requested, &parseError);
-    if (items.isEmpty()) {
-        setBusy(false);
-        setError(parseError);
-        emit refreshFinished(false);
-        return;
-    }
-
-    const QJsonObject state = stateJson(items, aggregate(items), QDateTime::currentDateTimeUtc());
+    const QJsonObject state = stateJson(items, aggregate(items), QDateTime::currentDateTimeUtc(), statuses);
     QString writeError;
     const bool written = writeState(m_statePath, state, &writeError);
 
@@ -98,6 +234,14 @@ void Backend::finishRefresh(QNetworkReply *reply, const QList<Location> &request
     emit dataChanged();
     setBusy(false);
     setError(written ? QString() : tr("Could not save the forecast: %1").arg(writeError));
+
+    QStringList unavailable;
+    for (const auto &status : statuses)
+        if (!status.ok)
+            unavailable << sourceName(status.source);
+    setNotice(unavailable.isEmpty()
+                  ? QString()
+                  : tr("Partial forecast: %1 unavailable.").arg(unavailable.join(", ")));
     emit refreshFinished(true);
 }
 
@@ -121,7 +265,7 @@ void Backend::search(const QString &text) {
     params.addQueryItem("format", "json");
     url.setQuery(params);
 
-    QNetworkReply *reply = m_net.get(jsonRequest(url));
+    QNetworkReply *reply = m_net.get(sourceRequest(url));
     m_searchReply = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
         reply->deleteLater();
@@ -199,4 +343,11 @@ void Backend::setError(const QString &error) {
         return;
     m_error = error;
     emit errorChanged();
+}
+
+void Backend::setNotice(const QString &notice) {
+    if (m_notice == notice)
+        return;
+    m_notice = notice;
+    emit noticeChanged();
 }

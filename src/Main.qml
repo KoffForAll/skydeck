@@ -47,6 +47,13 @@ ApplicationWindow {
         return Qt.formatTime(new Date(seconds * 1000), "HH:mm")
     }
 
+    // Yr and FMI have no sunrise or sunset, so a place forecast that came only
+    // from them leaves the field at zero.
+    function fmtSun(seconds) {
+        if (!seconds || seconds <= 0) return "–"
+        return fmtTime(seconds)
+    }
+
     function fmtDay(date) {
         return Qt.formatDate(new Date(date + "T12:00:00"), "ddd d.M.")
     }
@@ -187,6 +194,14 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
             }
 
+            Label {
+                Layout.fillWidth: true
+                visible: backend.notice !== ""
+                text: backend.notice
+                color: "#e3b341"
+                wrapMode: Text.WordWrap
+            }
+
             // One tab per saved place; the home place is marked with ⌂.
             Flow {
                 Layout.fillWidth: true
@@ -232,6 +247,16 @@ ApplicationWindow {
                             elide: Text.ElideRight
                         }
                         Label {
+                            Layout.fillWidth: true
+                            visible: win.place !== null && win.place.sources !== undefined
+                                     && win.place.sources.length > 0
+                            text: win.place && win.place.sources
+                                ? qsTr("Sources: %1").arg(win.place.sources.join(", ")) : ""
+                            color: "#70707a"
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                        }
+                        Label {
                             text: win.now && win.now.icon ? win.now.icon : ""
                             font.pixelSize: 44
                             color: theme.accent
@@ -272,12 +297,12 @@ ApplicationWindow {
                             Label { text: win.now && win.place ? Math.round(win.now.pressure) + " hPa" : ""; visible: win.place !== null }
                             Label { text: qsTr("Sunrise"); color: "#9a9aa2"; visible: win.place !== null }
                             Label {
-                                text: win.place && win.place.daily && win.place.daily.length ? win.fmtTime(win.place.daily[0].sunrise) : ""
+                                text: win.place && win.place.daily && win.place.daily.length ? win.fmtSun(win.place.daily[0].sunrise) : ""
                                 visible: win.place !== null
                             }
                             Label { text: qsTr("Sunset"); color: "#9a9aa2"; visible: win.place !== null }
                             Label {
-                                text: win.place && win.place.daily && win.place.daily.length ? win.fmtTime(win.place.daily[0].sunset) : ""
+                                text: win.place && win.place.daily && win.place.daily.length ? win.fmtSun(win.place.daily[0].sunset) : ""
                                 visible: win.place !== null
                             }
                         }

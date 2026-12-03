@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 #include <QVector>
 
@@ -24,13 +25,22 @@ struct Current {
     double pressure = 0;
     int code = 0;
     bool isDay = true;
+    // Not every provider reports every field; a merge must not average in zeros
+    // for data a source simply does not have.
+    bool hasFeels = false;
+    bool hasGusts = false;
+    bool hasPressure = false;
 };
 
 struct Hour {
     QDateTime time;
     double temp = 0;
     int code = 0;
+    // Percentage, as Open-Meteo reports it, or synthesised from a millimetre
+    // amount when the provider only gives rain in millimetres.
     double precipChance = 0;
+    // Millimetres per hour, averaged over the provider's interval.
+    double precipMm = 0;
     double wind = 0;
 };
 
@@ -43,12 +53,18 @@ struct Day {
     double windMax = 0;
     QDateTime sunrise;
     QDateTime sunset;
+    // True when the range was derived from a partial day (Yr/FMI), so a merge
+    // can prefer a provider that reports a real daily minimum and maximum.
+    bool synthesized = false;
 };
 
 struct LocationWeather {
     Location location;
     bool ok = false;
     QString error;
+    // Provider that produced this result, and every provider folded into it.
+    QString source;
+    QStringList sources;
     Current current;
     QVector<Hour> hourly;
     QVector<Day> daily;
@@ -81,9 +97,35 @@ struct Aggregate {
     QVector<AggregateDay> daily;
 };
 
+enum class WeatherSource {
+    OpenMeteo,
+    Yr,
+    Fmi,
+    // Foreca is reserved for when an API key exists; it has no keyless API.
+};
+
+struct SourceRequest {
+    WeatherSource source;
+    QUrl url;
+    // Indexes into the requested location list that this response covers.
+    QList<int> indexes;
+};
+
+struct SourceStatus {
+    WeatherSource source;
+    bool ok = false;
+    QString error;
+};
+
 QList<Location> defaultLocations();
 QList<Location> loadLocations(const QString &path);
 bool saveLocations(const QString &path, const QList<Location> &locations, QString *error = nullptr);
+
+QString sourceName(WeatherSource source);
+QList<SourceRequest> sourceRequests(const QList<Location> &locations);
+QList<LocationWeather> parseSourceResponse(WeatherSource source, const QByteArray &body,
+                                           const QList<Location> &locations, QString *error = nullptr);
+LocationWeather mergePlace(const Location &location, const QList<LocationWeather> &sources);
 
 QString forecastUrl();
 QUrl forecastRequestUrl(const QList<Location> &locations);
@@ -92,7 +134,8 @@ double precipAt(const LocationWeather &item, const QDateTime &at);
 QList<LocationWeather> parseForecast(const QByteArray &json, const QList<Location> &requested, QString *error = nullptr);
 Aggregate aggregate(const QList<LocationWeather> &items,
                     const QDateTime &at = QDateTime::currentDateTimeUtc());
-QJsonObject stateJson(const QList<LocationWeather> &items, const Aggregate &combined, const QDateTime &updated);
+QJsonObject stateJson(const QList<LocationWeather> &items, const Aggregate &combined,
+                      const QDateTime &updated, const QList<SourceStatus> &sources = {});
 bool writeState(const QString &path, const QJsonObject &state, QString *error = nullptr);
 
 QString weatherLabel(int code);

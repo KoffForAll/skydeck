@@ -9,7 +9,24 @@ A fresh install comes with the home town (Kuusankoski) as the first tab, and the
 app opens on it. Further places are one `A` press away, and the home place is
 marked with `⌂`.
 
-Data comes from [Open-Meteo](https://open-meteo.com/) (free, no key).
+Data is a **consensus** built from three free, keyless services. Every source is
+fetched for every place and averaged into one forecast:
+
+- [Open-Meteo](https://open-meteo.com/) — the only source with sunrise/sunset,
+  gusts, and a rain probability.
+- [Yr / MET Norway](https://api.met.no/) — hourly for two days, then six-hourly.
+- [FMI / Ilmatieteen laitos](https://en.ilmatieteenlaitos.fi/open-data) —
+  Harmonie, roughly two days ahead.
+
+Temperature, wind, humidity, pressure and rain are averaged per hour and per
+day. The weather symbol is a majority vote, and a tie goes to the more severe
+code. A source that fails is dropped from that refresh instead of blanking the
+others, and the window names the services that contributed. FMI and Yr report
+rain in millimetres, so their hourly percentage is derived from the amount;
+Open-Meteo's probability is used as reported. The week is trimmed to seven days.
+
+Yr and FMI data are CC BY 4.0 (MET Norway and the Finnish Meteorological
+Institute). Open-Meteo needs no attribution.
 
 ## Use
 
