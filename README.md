@@ -5,7 +5,7 @@ current conditions, a 24-hour forecast, and a 7-day forecast with a range bar pe
 day. A topbar widget shows the home place's temperature and hovers a line per
 place.
 
-A fresh install comes with the home town (Kuusankoski) as the first tab, and the
+A fresh install comes with Helsinki as the home place and its first tab, and the
 app opens on it. Further places are one `A` press away, and the home place is
 marked with `⌂`.
 
@@ -43,8 +43,8 @@ Institute). Open-Meteo needs no attribution.
 | Q | quit |
 
 Places are kept in `~/.config/skydeck/locations.json`; when that file is missing
-or unreadable, Skydeck falls back to the built-in default (Kuusankoski as the home
-place). The latest forecast is in `~/.local/state/skydeck/state.json`, which the
+or unreadable, Skydeck falls back to the built-in default (Helsinki as the home
+place, then Tampere, Oulu, Turku and Rovaniemi). The latest forecast is in `~/.local/state/skydeck/state.json`, which the
 topbar widget reads.
 
 ## Build and install

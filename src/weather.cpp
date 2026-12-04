@@ -545,8 +545,7 @@ LocationWeather parseFmi(const QByteArray &body, const Location &location) {
 
 QList<Location> defaultLocations() {
     return {
-        {"Kuusankoski", 60.907, 26.62437, true, "Kymenlaakso, Finland"},
-        {"Helsinki", 60.1699, 24.9384, false, "Uusimaa, Finland"},
+        {"Helsinki", 60.1699, 24.9384, true, "Uusimaa, Finland"},
         {"Tampere", 61.4978, 23.7610, false, "Pirkanmaa, Finland"},
         {"Oulu", 65.0121, 25.4651, false, "Northern Ostrobothnia, Finland"},
         {"Turku", 60.4518, 22.2666, false, "Southwest Finland, Finland"},

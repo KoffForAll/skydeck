@@ -115,11 +115,11 @@ private slots:
         QCOMPARE(backend.locations().size(), defaultLocations().size());
     }
 
-    void defaultStartsWithHomeTown()
+    void defaultStartsWithTheCapitalAsHome()
     {
         const auto defaults = defaultLocations();
-        QCOMPARE(defaults.size(), 6);
-        QCOMPARE(defaults.first().name, QString("Kuusankoski"));
+        QCOMPARE(defaults.size(), 5);
+        QCOMPARE(defaults.first().name, QString("Helsinki"));
         QVERIFY(defaults.first().home);
 
         // Exactly one default place is flagged as the home town.
@@ -159,7 +159,7 @@ private slots:
 
     void parsesAnArrayOfPlaces()
     {
-        const QList<Location> places{{"Kuusankoski", 60.9, 26.6}, {"Oulu", 65.0, 25.4}};
+        const QList<Location> places{{"Helsinki", 60.9, 26.6}, {"Oulu", 65.0, 25.4}};
         QString error;
         const auto items = parseForecast(kTwoPlaces, places, &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
@@ -176,7 +176,7 @@ private slots:
     {
         const QJsonObject first = QJsonDocument::fromJson(kTwoPlaces).array().first().toObject();
         const QByteArray single = QJsonDocument(first).toJson();
-        const auto items = parseForecast(single, {{"Kuusankoski", 60.9, 26.6}});
+        const auto items = parseForecast(single, {{"Helsinki", 60.9, 26.6}});
         QCOMPARE(items.size(), 1);
         QVERIFY(items.first().ok);
     }
