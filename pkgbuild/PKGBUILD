@@ -1,6 +1,6 @@
 pkgname=skydeck
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc='Weather for several places at once, with hourly and 7-day detail, plus a topbar widget'
 arch=('x86_64' 'aarch64')
 license=('MIT')
