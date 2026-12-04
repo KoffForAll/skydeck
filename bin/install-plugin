@@ -23,11 +23,20 @@ data = json.loads(raw)
 bar = data.setdefault("bar", {})
 layout = bar.setdefault("layout", {})
 
-# Drop the widget from every section, then re-add it in the center cluster.
+# Drop the widget from every section, then re-add it in the center cluster,
+# where Omarchy's weather pill used to sit. 4.6 removed that pill entirely, so
+# fall back to landing just before the spacer rather than at the very end —
+# appended after the spacer the pill drifts away from the clock.
 for section in list(layout):
     layout[section] = [item for item in layout[section] if item.get("id") != plugin_id]
 center = layout.setdefault("centerEnd", [])
-index = next((i for i, item in enumerate(center) if item.get("id") == old_weather), len(center))
+ids = [item.get("id") for item in center]
+if old_weather in ids:
+    index = ids.index(old_weather)
+elif "omarchy.spacer" in ids:
+    index = ids.index("omarchy.spacer")
+else:
+    index = len(center)
 center.insert(index, {"id": plugin_id})
 
 # Remove Omarchy's weather pill from the bar and disable the plugin itself.
