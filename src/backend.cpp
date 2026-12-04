@@ -6,6 +6,7 @@
 #include <QJsonDocument>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QUrlQuery>
 #include <algorithm>
@@ -26,6 +27,15 @@ QVariantList toVariantList(const QList<Location> &list) {
     return out;
 }
 
+// Files live where Qt says user files go, so XDG_CONFIG_HOME and
+// XDG_STATE_HOME are honoured instead of a hardcoded ~/.config.
+QString userFile(QStandardPaths::StandardLocation location, const QString &fallback, const QString &name) {
+    QString base = QStandardPaths::writableLocation(location);
+    if (base.isEmpty())
+        base = QDir::homePath() + fallback;
+    return base + "/skydeck/" + name;
+}
+
 QNetworkRequest sourceRequest(const QUrl &url) {
     QNetworkRequest request(url);
     // Open-Meteo refuses the default curl-style agent, and Yr asks for one.
@@ -38,8 +48,10 @@ QNetworkRequest sourceRequest(const QUrl &url) {
 
 Backend::Backend(const QString &configPath, const QString &statePath, QObject *parent)
     : QObject(parent),
-      m_configPath(configPath.isEmpty() ? QDir::homePath() + "/.config/skydeck/locations.json" : configPath),
-      m_statePath(statePath.isEmpty() ? QDir::homePath() + "/.local/state/skydeck/state.json" : statePath),
+      m_configPath(configPath.isEmpty() ? userFile(QStandardPaths::GenericConfigLocation, "/.config", "locations.json")
+                                       : configPath),
+      m_statePath(statePath.isEmpty() ? userFile(QStandardPaths::GenericStateLocation, "/.local/state", "state.json")
+                                      : statePath),
       m_locations(loadLocations(m_configPath)) {
     // Show the last good forecast straight away; the refresh replaces it.
     QFile file(m_statePath);
