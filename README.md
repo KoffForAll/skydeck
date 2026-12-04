@@ -49,6 +49,11 @@ topbar widget reads.
 
 ## Build and install
 
+Needs Qt 6 (`qt6-base`, `qt6-declarative`, `qt6-wayland`), `gcc` and `make` —
+on Arch: `pacman -S --needed qt6-base qt6-declarative qt6-wayland gcc make`.
+Installing uses `makepkg`, so `bin/install` is Arch-only; `bin/build` works
+anywhere Qt 6 and a compiler are present.
+
     bin/test              run the test suite
     bin/build             build build/skydeck
     bin/install           build and install the package (makepkg -fsi)
