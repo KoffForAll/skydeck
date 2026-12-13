@@ -393,6 +393,97 @@ private slots:
         QVERIFY(back.value("hourly").toArray().size() > 0);
     }
 
+    void homeLeadsTheListOnLoad()
+    {
+        // A file written before home moved to the front still opens correctly.
+        QTemporaryDir dir;
+        const QString path = dir.filePath("locations.json");
+        QList<Location> saved{{"Oulu", 65.0121, 25.4651, false, {}},
+                              {"Turku", 60.4518, 22.2666, false, {}},
+                              {"Kuusankoski", 60.9070, 26.6244, true, {}}};
+        QVERIFY(saveLocations(path, saved));
+
+        const auto loaded = loadLocations(path);
+        QCOMPARE(loaded.size(), 3);
+        QCOMPARE(loaded.first().name, QString("Kuusankoski"));
+        QVERIFY(loaded.first().home);
+        QCOMPARE(loaded.at(1).name, QString("Oulu"));
+    }
+
+    void setHomeMovesThePlaceToTheFront()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("locations.json");
+        QList<Location> saved{{"Oulu", 65.0121, 25.4651, true, {}},
+                              {"Turku", 60.4518, 22.2666, false, {}},
+                              {"Kuusankoski", 60.9070, 26.6244, false, {}}};
+        QVERIFY(saveLocations(path, saved));
+
+        Backend backend(path, dir.filePath("state.json"));
+        backend.setHome(2);
+
+        const auto list = backend.locations();
+        QCOMPARE(list.size(), 3);
+        QCOMPARE(list.first().toMap().value("name").toString(), QString("Kuusankoski"));
+        QVERIFY(list.first().toMap().value("home").toBool());
+        // Exactly one place stays marked, and the old home lost the flag.
+        int homes = 0;
+        for (const auto &entry : list) {
+            if (entry.toMap().value("home").toBool())
+                ++homes;
+        }
+        QCOMPARE(homes, 1);
+        QCOMPARE(list.at(1).toMap().value("name").toString(), QString("Oulu"));
+        QVERIFY(!list.at(1).toMap().value("home").toBool());
+
+        // The reorder is persisted.
+        const auto reloaded = loadLocations(path);
+        QCOMPARE(reloaded.first().name, QString("Kuusankoski"));
+        QVERIFY(reloaded.first().home);
+    }
+
+    void removingTheHomePlacePromotesTheNextOne()
+    {
+        // Otherwise no place carries the home mark and the topbar and the widget
+        // quietly switch to whichever place happens to be first.
+        QTemporaryDir dir;
+        const QString path = dir.filePath("locations.json");
+        QList<Location> saved{{"Oulu", 65.0121, 25.4651, true, {}},
+                              {"Turku", 60.4518, 22.2666, false, {}}};
+        QVERIFY(saveLocations(path, saved));
+
+        Backend backend(path, dir.filePath("state.json"));
+        QCOMPARE(backend.locations().size(), 2);
+        backend.removeLocation(0);
+
+        const auto left = backend.locations();
+        QCOMPARE(left.size(), 1);
+        QCOMPARE(left.first().toMap().value("name").toString(), QString("Turku"));
+        QVERIFY(left.first().toMap().value("home").toBool());
+
+        // The promotion is persisted, not just held in memory.
+        const auto reloaded = loadLocations(path);
+        QCOMPARE(reloaded.size(), 1);
+        QVERIFY(reloaded.first().home);
+    }
+
+    void removingAPlainPlaceLeavesTheHomeAlone()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("locations.json");
+        QList<Location> saved{{"Oulu", 65.0121, 25.4651, true, {}},
+                              {"Turku", 60.4518, 22.2666, false, {}}};
+        QVERIFY(saveLocations(path, saved));
+
+        Backend backend(path, dir.filePath("state.json"));
+        backend.removeLocation(1);
+
+        const auto left = backend.locations();
+        QCOMPARE(left.size(), 1);
+        QCOMPARE(left.first().toMap().value("name").toString(), QString("Oulu"));
+        QVERIFY(left.first().toMap().value("home").toBool());
+    }
+
     void glyphsDifferByDayAndNight()
     {
         QVERIFY(weatherGlyph(113, true) != weatherGlyph(113, false));

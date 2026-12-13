@@ -18,3 +18,14 @@ SOURCES += \
     src/weather.cpp
 
 RESOURCES += src/resources.qrc
+
+android {
+    ANDROID_PACKAGE_SOURCE_DIR = $$PWD/android
+    ANDROID_MIN_SDK_VERSION = 23
+    ANDROID_TARGET_SDK_VERSION = 34
+
+    # Qt's Android TLS backend loads OpenSSL 3 from the APK; without these
+    # HTTPS requests fail with "TLS initialization failed".
+    OPENSSL_ANDROID_DIR = $$(HOME)/Qt/openssl-android/arm64-v8a
+    ANDROID_EXTRA_LIBS += $$OPENSSL_ANDROID_DIR/libcrypto_3.so $$OPENSSL_ANDROID_DIR/libssl_3.so
+}

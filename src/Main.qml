@@ -20,16 +20,12 @@ ApplicationWindow {
     // 0…n-1 picks one of the saved places.
     property int selected: 0
     property bool helpVisible: false
-    property bool viewReady: false
 
     readonly property var forecast: backend.data
     readonly property var places: forecast.locations ? forecast.locations : []
-    // The home place is what Skydeck opens with.
-    readonly property int homeIndex: {
-        for (var i = 0; i < places.length; i++)
-            if (places[i].home) return i
-        return places.length > 0 ? 0 : -1
-    }
+    // A place that was just added or promoted only exists in the forecast once
+    // the next fetch lands, so the jump is held until then.
+    property int pendingSelect: -1
     readonly property bool hasForecast: places.length > 0
     readonly property var place: selected >= 0 && selected < places.length ? places[selected] : null
     readonly property var now: place && place.ok ? place.current : null
@@ -58,23 +54,52 @@ ApplicationWindow {
         return Qt.formatDate(new Date(date + "T12:00:00"), "ddd d.M.")
     }
 
+    // Adding a place has to show the place: the popup closes either way, so
+    // without the jump the screen looks unchanged and the same result gets
+    // picked again.
+    function addPlace(index) {
+        const at = backend.addPlace(index)
+        addPopup.close()
+        if (at < 0) return
+        if (at < places.length) selected = at
+        else pendingSelect = at
+    }
+
     function cycle(step) {
         if (places.length === 0) return
         selected = ((selected + step) % places.length + places.length) % places.length
     }
 
-    // The place list arrives with the first forecast, so the home view is picked
-    // here rather than in an initial property value.
+    // The place list lives on disk, so the home place is known before the first
+    // forecast arrives. Reading it from `places` instead opens on a stale index
+    // whenever the saved forecast still describes the previous list.
+    Component.onCompleted: {
+        const saved = backend.locations
+        selected = 0
+        for (let i = 0; i < saved.length; i++) {
+            if (saved[i].home) {
+                selected = i
+                break
+            }
+        }
+    }
+
     onPlacesChanged: {
         if (places.length === 0) return
-        if (!viewReady) {
-            selected = homeIndex
-            viewReady = true
-            return
+        if (pendingSelect >= 0) {
+            // Wait for the list to grow into the index instead of clamping to
+            // the old end, which would land on the wrong town.
+            if (pendingSelect < places.length) {
+                selected = pendingSelect
+                pendingSelect = -1
+                return
+            }
+        } else if (selected >= places.length) {
+            // Deleting a tab must not leave the view pointing past the end.
+            selected = places.length - 1
+        } else if (selected < 0) {
+            selected = 0
         }
-        // Deleting a tab must not leave the view pointing past the end.
-        if (selected >= places.length) selected = places.length - 1
-        else if (selected < 0) selected = 0
     }
 
     function hours() {
@@ -126,7 +151,11 @@ ApplicationWindow {
         sequence: "H"
         context: Qt.ApplicationShortcut
         enabled: !win.typing && win.place !== null
-        onActivated: backend.setHome(win.selected)
+        onActivated: {
+            // Home moves to the front, so the view follows it.
+            backend.setHome(win.selected)
+            win.pendingSelect = 0
+        }
     }
     Shortcut {
         sequences: ["Delete", "Backspace"]
@@ -439,7 +468,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 placeholderText: qsTr("City name")
                 onTextChanged: backend.search(text)
-                onAccepted: if (resultList.count > 0) { backend.addPlace(0); addPopup.close() }
+                onAccepted: if (resultList.count > 0) win.addPlace(0)
             }
 
             ListView {
@@ -453,10 +482,7 @@ ApplicationWindow {
                     required property int index
                     width: ListView.view.width
                     text: modelData.name + (modelData.region ? " — " + modelData.region : "") + " (" + modelData.latitude.toFixed(2) + ", " + modelData.longitude.toFixed(2) + ")"
-                    onClicked: {
-                        backend.addPlace(index)
-                        addPopup.close()
-                    }
+                    onClicked: win.addPlace(index)
                 }
                 Label {
                     anchors.centerIn: parent

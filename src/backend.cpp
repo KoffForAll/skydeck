@@ -36,6 +36,15 @@ QString userFile(QStandardPaths::StandardLocation location, const QString &fallb
     return base + "/skydeck/" + name;
 }
 
+// Two entries for the same town. The geocoder returns the same coordinates for
+// the same query, so name plus a tight box is enough to recognise a repeat —
+// and it still lets two different places share a name.
+bool samePlace(const Location &a, const Location &b) {
+    return a.name.compare(b.name, Qt::CaseInsensitive) == 0
+           && qAbs(a.latitude - b.latitude) < 0.05
+           && qAbs(a.longitude - b.longitude) < 0.05;
+}
+
 QNetworkRequest sourceRequest(const QUrl &url) {
     QNetworkRequest request(url);
     // Open-Meteo refuses the default curl-style agent, and Yr asks for one.
@@ -260,8 +269,12 @@ void Backend::finishFetches() {
 void Backend::search(const QString &text) {
     const QString query = text.trimmed();
     if (m_searchReply) {
-        m_searchReply->abort();
+        // Drop the pointer *before* aborting: abort() can deliver finished()
+        // synchronously, and the handler would otherwise read the cancellation
+        // as a real failure and report "Search failed: Operation canceled".
+        QNetworkReply *stale = m_searchReply;
         m_searchReply = nullptr;
+        stale->abort();
     }
     if (query.length() < 2) {
         m_places.clear();
@@ -304,31 +317,49 @@ void Backend::search(const QString &text) {
                 m_places.append({name, item.value("latitude").toDouble(), item.value("longitude").toDouble(),
                                  false, parts.join(", ")});
             }
-        } else {
+        } else if (reply->error() != QNetworkReply::OperationCanceledError) {
             setError(tr("Search failed: %1").arg(reply->errorString()));
         }
         emit placesChanged();
     });
 }
 
-void Backend::addPlace(int index) {
+int Backend::addPlace(int index) {
     if (index < 0 || index >= m_places.size())
-        return;
+        return -1;
     const Location place = m_places.at(index);
-    m_locations.append(place);
     m_places.clear();
+    emit placesChanged();
+
+    // Adding a place that is already in the list must not duplicate it: the
+    // search sheet closes after a tap, and a user who sees no change taps the
+    // same result again — three copies of one town is what that looks like.
+    // The existing entry's index comes back so the caller can jump to it, which
+    // is also the feedback that the tap did something.
+    for (int i = 0; i < m_locations.size(); ++i) {
+        if (samePlace(m_locations.at(i), place))
+            return i;
+    }
+
+    m_locations.append(place);
     saveLocations(m_configPath, m_locations);
     emit locationsChanged();
-    emit placesChanged();
     refresh();
+    return m_locations.size() - 1;
 }
 
 void Backend::setHome(int index) {
     if (index < 0 || index >= m_locations.size())
         return;
+    if (index == 0 && m_locations.at(0).home)
+        return;
+    // Home leads the list: it is the place the app opens on, and a list where
+    // the marked entry sits somewhere in the middle reads as unsorted.
+    Location chosen = m_locations.takeAt(index);
     for (auto &location : m_locations)
         location.home = false;
-    m_locations[index].home = true;
+    chosen.home = true;
+    m_locations.prepend(chosen);
     saveLocations(m_configPath, m_locations);
     emit locationsChanged();
     refresh();
@@ -337,7 +368,13 @@ void Backend::setHome(int index) {
 void Backend::removeLocation(int index) {
     if (index < 0 || index >= m_locations.size())
         return;
+    const bool wasHome = m_locations.at(index).home;
     m_locations.removeAt(index);
+    // The home mark must never vanish: with no home place the topbar and the
+    // widget silently fall back to whatever comes first, which reads as the app
+    // having forgotten the choice. Promote the first survivor instead.
+    if (wasHome && !m_locations.isEmpty())
+        m_locations.first().home = true;
     saveLocations(m_configPath, m_locations);
     emit locationsChanged();
     refresh();

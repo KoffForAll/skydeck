@@ -65,6 +65,25 @@ current with the app closed.
 
 Language follows Omarchy's setup (English and Finnish are included).
 
+## Android
+
+`android/` holds a phone build: the same forecast in a stacked one-place-at-a-time
+layout, plus a native 4×4 home screen widget that shows the home place. The
+widget is a `RemoteViews` layout (`android/res/layout/widget_skydeck.xml`) fed
+from the same `state.json`, so the app writes and the widget only reads.
+
+The layout is chosen in C++: `wantsMobileLayout()` returns true on Android, and
+`SKYDECK_MOBILE=1 ./build/skydeck` shows the phone UI on the desktop without an
+emulator.
+
+    android/build-debug-apk.sh     # → ~/Projects/skydeck-debug.apk
+
+Needs Qt 6.7 for Android (arm64), NDK 26, JDK 17 and OpenSSL for Android; the
+script names the paths it expects at the top. On the phone, tapping the place
+that is already showing opens *Make this the home place* / *Remove place*, and a
+long press does the same for any place. The home place is what the app opens on,
+what the topbar pill shows, and what the widget shows.
+
 ## License
 
 MIT, see LICENSE.

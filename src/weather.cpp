@@ -568,6 +568,16 @@ QList<Location> loadLocations(const QString &path) {
         out.append({name, object.value("latitude").toDouble(), object.value("longitude").toDouble(),
                     object.value("home").toBool(), object.value("region").toString()});
     }
+
+    // The home place leads the list. Doing it on load rather than only on
+    // setHome() also repairs a file written by a version that kept the mark
+    // wherever it happened to sit.
+    for (int i = 0; i < out.size(); ++i) {
+        if (out.at(i).home && i > 0) {
+            out.prepend(out.takeAt(i));
+            break;
+        }
+    }
     return out;
 }
 

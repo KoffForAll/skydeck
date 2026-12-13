@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 4x4 home screen widget. RemoteViews cannot create views at runtime, so the
+     hourly and day columns exist up front and are filled or hidden in Java.
+
+     RemoteViews only inflates an allowlist of classes: android.widget.Space and
+     plain android.view.View are not on them (both fail with "Class not allowed
+     to be inflated"), so every spacer and hairline here is an empty FrameLayout. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_background"
+    android:padding="16dp">
+
+    <TextView
+        android:id="@+id/widget_place"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#ffffff"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:letterSpacing="0.12" />
+
+    <TextView
+        android:id="@+id/widget_temp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#ffffff"
+        android:textSize="56sp"
+        android:includeFontPadding="false"
+        android:layout_marginTop="2dp"
+        android:maxLines="1" />
+
+    <TextView
+        android:id="@+id/widget_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#9a9a9a"
+        android:textSize="14sp"
+        android:maxLines="1"
+        android:ellipsize="end" />
+
+    <!-- Flexible band: stats and the twelve hourly columns (two rows of six)
+         stay vertically centred in whatever height the launcher gives the
+         4x4 cell, so the card has no dead space and nothing clips at 3 wide. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:gravity="center_vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="FEELS" android:textColor="#5a5a5a" android:textSize="9sp" android:letterSpacing="0.14" android:maxLines="1" />
+                <TextView android:id="@+id/widget_feels" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="15sp" android:layout_marginTop="2dp" android:maxLines="1" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="WIND" android:textColor="#5a5a5a" android:textSize="9sp" android:letterSpacing="0.14" android:maxLines="1" />
+                <TextView android:id="@+id/widget_wind" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="15sp" android:layout_marginTop="2dp" android:maxLines="1" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="HUMID" android:textColor="#5a5a5a" android:textSize="9sp" android:letterSpacing="0.14" android:maxLines="1" />
+                <TextView android:id="@+id/widget_humid" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="15sp" android:layout_marginTop="2dp" android:maxLines="1" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="14dp"
+            android:background="#2a2a2a" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="10dp">
+
+            <LinearLayout android:id="@+id/widget_hour0" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
+                <TextView android:id="@+id/widget_hour0_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9a9a9a" android:textSize="10sp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour0_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="14sp" android:layout_marginTop="3dp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour0_precip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#5a5a5a" android:textSize="9sp" android:layout_marginTop="1dp" android:maxLines="1" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/widget_hour1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
+                <TextView android:id="@+id/widget_hour1_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9a9a9a" android:textSize="10sp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour1_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="14sp" android:layout_marginTop="3dp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour1_precip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#5a5a5a" android:textSize="9sp" android:layout_marginTop="1dp" android:maxLines="1" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/widget_hour2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
+                <TextView android:id="@+id/widget_hour2_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9a9a9a" android:textSize="10sp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour2_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="14sp" android:layout_marginTop="3dp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour2_precip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#5a5a5a" android:textSize="9sp" android:layout_marginTop="1dp" android:maxLines="1" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/widget_hour3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
+                <TextView android:id="@+id/widget_hour3_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9a9a9a" android:textSize="10sp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour3_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="14sp" android:layout_marginTop="3dp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour3_precip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#5a5a5a" android:textSize="9sp" android:layout_marginTop="1dp" android:maxLines="1" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/widget_hour4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
+                <TextView android:id="@+id/widget_hour4_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9a9a9a" android:textSize="10sp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour4_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="14sp" android:layout_marginTop="3dp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour4_precip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#5a5a5a" android:textSize="9sp" android:layout_marginTop="1dp" android:maxLines="1" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/widget_hour5" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
+                <TextView android:id="@+id/widget_hour5_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9a9a9a" android:textSize="10sp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour5_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="14sp" android:layout_marginTop="3dp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour5_precip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#5a5a5a" android:textSize="9sp" android:layout_marginTop="1dp" android:maxLines="1" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="14dp">
+
+            <LinearLayout android:id="@+id/widget_hour6" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
+                <TextView android:id="@+id/widget_hour6_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9a9a9a" android:textSize="10sp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour6_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="14sp" android:layout_marginTop="3dp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour6_precip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#5a5a5a" android:textSize="9sp" android:layout_marginTop="1dp" android:maxLines="1" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/widget_hour7" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
+                <TextView android:id="@+id/widget_hour7_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9a9a9a" android:textSize="10sp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour7_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="14sp" android:layout_marginTop="3dp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour7_precip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#5a5a5a" android:textSize="9sp" android:layout_marginTop="1dp" android:maxLines="1" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/widget_hour8" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
+                <TextView android:id="@+id/widget_hour8_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9a9a9a" android:textSize="10sp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour8_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="14sp" android:layout_marginTop="3dp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour8_precip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#5a5a5a" android:textSize="9sp" android:layout_marginTop="1dp" android:maxLines="1" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/widget_hour9" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
+                <TextView android:id="@+id/widget_hour9_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9a9a9a" android:textSize="10sp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour9_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="14sp" android:layout_marginTop="3dp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour9_precip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#5a5a5a" android:textSize="9sp" android:layout_marginTop="1dp" android:maxLines="1" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/widget_hour10" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
+                <TextView android:id="@+id/widget_hour10_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9a9a9a" android:textSize="10sp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour10_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="14sp" android:layout_marginTop="3dp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour10_precip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#5a5a5a" android:textSize="9sp" android:layout_marginTop="1dp" android:maxLines="1" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/widget_hour11" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
+                <TextView android:id="@+id/widget_hour11_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9a9a9a" android:textSize="10sp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour11_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="14sp" android:layout_marginTop="3dp" android:maxLines="1" />
+                <TextView android:id="@+id/widget_hour11_precip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#5a5a5a" android:textSize="9sp" android:layout_marginTop="1dp" android:maxLines="1" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#2a2a2a" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="12dp">
+
+        <LinearLayout
+            android:id="@+id/widget_day0"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center_horizontal">
+            <TextView android:id="@+id/widget_day0_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9a9a9a" android:textSize="11sp" android:textStyle="bold" />
+            <TextView android:id="@+id/widget_day0_max" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="17sp" android:layout_marginTop="4dp" />
+            <TextView android:id="@+id/widget_day0_min" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#6f6f6f" android:textSize="13sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_day1"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center_horizontal">
+            <TextView android:id="@+id/widget_day1_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9a9a9a" android:textSize="11sp" android:textStyle="bold" />
+            <TextView android:id="@+id/widget_day1_max" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="17sp" android:layout_marginTop="4dp" />
+            <TextView android:id="@+id/widget_day1_min" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#6f6f6f" android:textSize="13sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_day2"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center_horizontal">
+            <TextView android:id="@+id/widget_day2_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9a9a9a" android:textSize="11sp" android:textStyle="bold" />
+            <TextView android:id="@+id/widget_day2_max" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="17sp" android:layout_marginTop="4dp" />
+            <TextView android:id="@+id/widget_day2_min" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#6f6f6f" android:textSize="13sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_day3"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center_horizontal">
+            <TextView android:id="@+id/widget_day3_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9a9a9a" android:textSize="11sp" android:textStyle="bold" />
+            <TextView android:id="@+id/widget_day3_max" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="17sp" android:layout_marginTop="4dp" />
+            <TextView android:id="@+id/widget_day3_min" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#6f6f6f" android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_updated"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#4f4f4f"
+        android:textSize="10sp"
+        android:layout_marginTop="8dp"
+        android:maxLines="1" />
+</LinearLayout>

@@ -34,7 +34,7 @@ public:
     Q_INVOKABLE void primaryAction();
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void search(const QString &text);
-    Q_INVOKABLE void addPlace(int index);
+    Q_INVOKABLE int addPlace(int index);
     Q_INVOKABLE void removeLocation(int index);
     Q_INVOKABLE void setHome(int index);
 

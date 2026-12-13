@@ -10,9 +10,56 @@
 #include <QUrl>
 #include <cstring>
 
+#ifdef Q_OS_ANDROID
+#include <QJniObject>
+#endif
+
 #include "backend.h"
 #include "theme.h"
 #include "translator.h"
+
+namespace {
+
+#ifdef Q_OS_ANDROID
+// Android gives the app one private directory and nothing else. QStandardPaths
+// maps to it too, but the home widget is plain Java and has to open the exact
+// same file, so the path is resolved here and handed to Backend explicitly.
+QString androidFilesDir() {
+    QJniObject context = QNativeInterface::QAndroidApplication::context();
+    if (!context.isValid())
+        return {};
+    QJniObject files = context.callObjectMethod("getFilesDir", "()Ljava/io/File;");
+    if (!files.isValid())
+        return {};
+    QJniObject path = files.callObjectMethod("getAbsolutePath", "()Ljava/lang/String;");
+    return path.isValid() ? path.toString() : QString();
+}
+
+// The 4x4 widget is a RemoteViews layout, so it cannot share the QML view.
+// It re-reads state.json on every update; this just tells it that the file
+// changed.
+void refreshWidgets() {
+    QJniObject context = QNativeInterface::QAndroidApplication::context();
+    if (!context.isValid())
+        return;
+    QJniObject::callStaticMethod<void>("org/omarchy/skydeck/SkydeckWidget",
+                                       "refresh",
+                                       "(Landroid/content/Context;)V",
+                                       context.object<jobject>());
+}
+#endif
+
+// A phone gets the stacked layout; a desktop window keeps the wide one.
+// SKYDECK_MOBILE=1 shows the phone UI on the desktop for a quick look.
+bool wantsMobileLayout() {
+#ifdef Q_OS_ANDROID
+    return true;
+#else
+    return qEnvironmentVariableIntValue("SKYDECK_MOBILE") == 1;
+#endif
+}
+
+}  // namespace
 
 int main(int argc, char *argv[]) {
     // `skydeck --refresh` fetches and saves the shared state without a window;
@@ -49,16 +96,29 @@ int main(int argc, char *argv[]) {
     app.installTranslator(&translator);
 
     Theme theme;
+
+#ifdef Q_OS_ANDROID
+    const QString filesDir = androidFilesDir();
+    Backend backend({}, filesDir.isEmpty() ? QString() : filesDir + "/skydeck/state.json");
+#else
     Backend backend;
+#endif
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
-    engine.load(QUrl("qrc:/Main.qml"));
+    engine.load(QUrl(wantsMobileLayout() ? "qrc:/MobileMain.qml" : "qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+
+#ifdef Q_OS_ANDROID
+    // The widget shows whatever the last refresh wrote, so it has to hear
+    // about a finished one — including the refresh started here.
+    QObject::connect(&backend, &Backend::refreshFinished, &app, [] { refreshWidgets(); });
+    refreshWidgets();
+#endif
 
     backend.refresh();
     return app.exec();

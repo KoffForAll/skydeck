@@ -54,5 +54,18 @@
   "Snow showers": "Lumikuuroja",
   "Thunderstorm": "Ukkosta",
   "Thunderstorm with hail": "Ukkosta ja rakeita",
-  "Unknown": "Tuntematon"
+  "Unknown": "Tuntematon",
+  "SKYDECK": "SKYDECK",
+  "Updating…": "Päivitetään…",
+  "NEXT 24 HOURS": "SEURAAVAT 24 TUNTIA",
+  "7 DAYS": "7 PÄIVÄÄ",
+  "ADD A PLACE": "LISÄÄ PAIKKA",
+  "PLACE": "PAIKKA",
+  "No reading": "Ei mittausta",
+  "No forecast yet. Pull the refresh glyph above.": "Ennustetta ei vielä ole. Vedä yläkulman päivityskuvaketta.",
+  "Tap a place to switch. Tap it again to set it as home or remove it.": "Vaihda paikkaa napauttamalla. Napauta uudelleen asettaaksesi sen kotipaikaksi tai poistaaksesi sen.",
+  "Home place": "Kotipaikka",
+  "Make this the home place": "Aseta kotipaikaksi",
+  "Remove place": "Poista paikka",
+  "The last place stays. Add another one before removing this.": "Viimeinen paikka säilyy. Lisää toinen paikka ennen tämän poistamista."
 }
