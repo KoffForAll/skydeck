@@ -7,7 +7,7 @@ import qs.Ui as Ui
 
 // Bar pill for Skydeck, styled like the battery pill (icon, then value): the
 // home place's temperature from the forecast the app (or its refresh timer) writes
-// to ~/.local/state/skydeck/state.json. The file is watched, so the pill follows
+// to $XDG_STATE_HOME/skydeck/state.json (or ~/.local/state). The file is watched, so the pill follows
 // every refresh without the app being open.
 // Left click opens the app; right click refreshes the forecast now.
 Ui.BarWidget {
@@ -21,11 +21,13 @@ Ui.BarWidget {
 
   readonly property string icon: hasData ? local.icon : ""
 
-  // Temperature, wind (km/h), and chance of rain, the same way the battery pill
+  // Temperature, wind, and chance of rain, the same way the battery pill
   // shows its value next to the icon.
   readonly property string temperature: hasData
     ? [I18n.formatNumber(Math.round(local.temp)) + "°",
-       I18n.formatNumber(Math.round(local.wind)) + " km/h",
+       I18n.formatNumber(forecast.windUnit === "m/s"
+         ? Math.round(local.wind / 3.6 * 10) / 10
+         : Math.round(local.wind)) + " " + (forecast.windUnit || "km/h"),
        I18n.formatNumber(Math.round(local.precip)) + "%"].join("  ")
     : ""
 
@@ -42,7 +44,7 @@ Ui.BarWidget {
   }
 
   property FileView stateFile: FileView {
-    path: Quickshell.env("HOME") + "/.local/state/skydeck/state.json"
+    path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/skydeck/state.json"
     watchChanges: true
     printErrors: false
     onFileChanged: reload()

@@ -135,7 +135,8 @@ QList<LocationWeather> parseForecast(const QByteArray &json, const QList<Locatio
 Aggregate aggregate(const QList<LocationWeather> &items,
                     const QDateTime &at = QDateTime::currentDateTimeUtc());
 QJsonObject stateJson(const QList<LocationWeather> &items, const Aggregate &combined,
-                      const QDateTime &updated, const QList<SourceStatus> &sources = {});
+                      const QDateTime &updated, const QList<SourceStatus> &sources = {},
+                      const QString &windUnit = QStringLiteral("km/h"));
 bool writeState(const QString &path, const QJsonObject &state, QString *error = nullptr);
 
 QString weatherLabel(int code);

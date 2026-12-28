@@ -20,6 +20,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
+    Q_PROPERTY(QString windUnit READ windUnit NOTIFY windUnitChanged)
 
 public:
     explicit Backend(const QString &configPath = {}, const QString &statePath = {}, QObject *parent = nullptr);
@@ -30,6 +31,7 @@ public:
     bool busy() const { return m_busy; }
     QString error() const { return m_error; }
     QString notice() const { return m_notice; }
+    QString windUnit() const { return m_windUnit; }
 
     Q_INVOKABLE void primaryAction();
     Q_INVOKABLE void refresh();
@@ -37,6 +39,7 @@ public:
     Q_INVOKABLE int addPlace(int index);
     Q_INVOKABLE void removeLocation(int index);
     Q_INVOKABLE void setHome(int index);
+    Q_INVOKABLE void toggleWindUnit();
 
 signals:
     void locationsChanged();
@@ -45,6 +48,7 @@ signals:
     void busyChanged();
     void errorChanged();
     void noticeChanged();
+    void windUnitChanged();
     void refreshFinished(bool ok);
 
 private:
@@ -69,6 +73,7 @@ private:
 
     QString m_configPath;
     QString m_statePath;
+    QString m_preferencesPath;
     QList<Location> m_locations;
     QList<Location> m_requested;
     QList<Location> m_places;
@@ -81,4 +86,5 @@ private:
     bool m_busy = false;
     QString m_error;
     QString m_notice;
+    QString m_windUnit = QStringLiteral("km/h");
 };

@@ -25,6 +25,11 @@ others, and the window names the services that contributed. FMI and Yr report
 rain in millimetres, so their hourly percentage is derived from the amount;
 Open-Meteo's probability is used as reported. The week is trimmed to seven days.
 
+Wind is stored internally in km/h and can be toggled between `km/h` and `m/s`
+from the app header (or the phone header). The choice is saved in
+`preferences.json` and is shared with the topbar widget and scheduled refresh,
+so all surfaces use the same unit.
+
 Yr and FMI data are CC BY 4.0 (MET Norway and the Finnish Meteorological
 Institute). Open-Meteo needs no attribution.
 
@@ -45,7 +50,7 @@ Institute). Open-Meteo needs no attribution.
 Places are kept in `~/.config/skydeck/locations.json`; when that file is missing
 or unreadable, Skydeck falls back to the built-in default (Helsinki as the home
 place, then Tampere, Oulu, Turku and Rovaniemi). The latest forecast is in `~/.local/state/skydeck/state.json`, which the
-topbar widget reads.
+topbar widget reads. The unit preference is in `~/.config/skydeck/preferences.json`.
 
 ## Build and install
 
@@ -62,6 +67,18 @@ anywhere Qt 6 and a compiler are present.
 `bin/install` must run before `bin/install-plugin`: the timer unit ships with the
 package. The timer refreshes the forecast every 15 minutes, so the topbar stays
 current with the app closed.
+
+### Omarchy plugin distribution
+
+The repository includes the `antti.skydeck` bar plugin, but the plugin expects
+the `skydeck` executable and `skydeck-refresh.timer` to be installed first.
+For a local checkout, run `bin/install` and then `bin/install-plugin`; the
+latter copies the plugin, places it in the bar, and enables the refresh timer.
+The plugin honours `XDG_STATE_HOME` and falls back to `~/.local/state`.
+
+The project is MIT-licensed. Yr/MET Norway and FMI data require CC BY 4.0
+attribution; Open-Meteo does not require attribution. The app uses only free,
+keyless public endpoints and sends a descriptive `Skydeck/0.2.0` User-Agent.
 
 Language follows Omarchy's setup (English and Finnish are included).
 

@@ -39,6 +39,13 @@ ApplicationWindow {
         return Math.round(value) + "°"
     }
 
+    function fmtWind(value) {
+        if (value === undefined || value === null || isNaN(value)) return "–"
+        const shown = backend.windUnit === "m/s" ? value / 3.6 : value
+        return (backend.windUnit === "m/s" ? Math.round(shown * 10) / 10 : Math.round(shown))
+                + " " + backend.windUnit
+    }
+
     function fmtTime(seconds) {
         return Qt.formatTime(new Date(seconds * 1000), "HH:mm")
     }
@@ -210,6 +217,12 @@ ApplicationWindow {
                     onClicked: backend.primaryAction()
                 }
                 Button {
+                    text: backend.windUnit
+                    onClicked: backend.toggleWindUnit()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Toggle wind unit")
+                }
+                Button {
                     text: qsTr("Add place")
                     onClicked: addPopup.open()
                 }
@@ -319,9 +332,9 @@ ApplicationWindow {
                             Label { text: qsTr("Humidity"); color: "#9a9aa2" }
                             Label { text: win.now ? Math.round(win.now.humidity) + "%" : "–" }
                             Label { text: qsTr("Wind"); color: "#9a9aa2" }
-                            Label { text: win.now ? Math.round(win.now.wind) + " km/h" : "–" }
+                            Label { text: win.now ? fmtWind(win.now.wind) : "–" }
                             Label { text: qsTr("Gusts"); color: "#9a9aa2"; visible: win.place !== null }
-                            Label { text: win.now && win.place ? Math.round(win.now.gusts) + " km/h" : ""; visible: win.place !== null }
+                            Label { text: win.now && win.place ? fmtWind(win.now.gusts) : ""; visible: win.place !== null }
                             Label { text: qsTr("Pressure"); color: "#9a9aa2"; visible: win.place !== null }
                             Label { text: win.now && win.place ? Math.round(win.now.pressure) + " hPa" : ""; visible: win.place !== null }
                             Label { text: qsTr("Sunrise"); color: "#9a9aa2"; visible: win.place !== null }
@@ -377,7 +390,16 @@ ApplicationWindow {
                         }
                     }
 
-                    Label { text: qsTr("7 days"); font.bold: true }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Label { text: qsTr("7 days"); font.bold: true }
+                        Label {
+                            text: qsTr("Daily low → high")
+                            color: "#70707a"
+                            font.pixelSize: 11
+                        }
+                    }
 
                     ListView {
                         Layout.fillWidth: true

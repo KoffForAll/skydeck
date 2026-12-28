@@ -60,6 +60,13 @@ ApplicationWindow {
         return Math.round(value) + "°"
     }
 
+    function fmtWind(value) {
+        if (value === undefined || value === null || isNaN(value)) return "–"
+        const shown = backend.windUnit === "m/s" ? value / 3.6 : value
+        return (backend.windUnit === "m/s" ? Math.round(shown * 10) / 10 : Math.round(shown))
+                + " " + backend.windUnit
+    }
+
     function fmtTime(seconds) {
         return Qt.formatTime(new Date(seconds * 1000), "HH:mm")
     }
@@ -137,8 +144,8 @@ ApplicationWindow {
     readonly property var stats: [
         { name: qsTr("Feels like"), value: now ? fmtTemp(now.feels) : "–" },
         { name: qsTr("Humidity"), value: now ? Math.round(now.humidity) + "%" : "–" },
-        { name: qsTr("Wind"), value: now ? Math.round(now.wind) + " km/h" : "–" },
-        { name: qsTr("Gusts"), value: now ? Math.round(now.gusts) + " km/h" : "–" },
+        { name: qsTr("Wind"), value: now ? fmtWind(now.wind) : "–" },
+        { name: qsTr("Gusts"), value: now ? fmtWind(now.gusts) : "–" },
         { name: qsTr("Pressure"), value: now ? Math.round(now.pressure) + " hPa" : "–" },
         { name: qsTr("Sunrise"), value: today ? fmtSun(today.sunrise) : "–" },
         { name: qsTr("Sunset"), value: today ? fmtSun(today.sunset) : "–" }
@@ -234,6 +241,21 @@ ApplicationWindow {
                 color: backend.busy ? ink.text : ink.faint
                 font.pixelSize: 11
                 elide: Text.ElideRight
+            }
+
+            Item {
+                implicitWidth: 42
+                implicitHeight: 44
+                Text {
+                    anchors.centerIn: parent
+                    text: backend.windUnit
+                    color: ink.text
+                    font.pixelSize: 11
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: backend.toggleWindUnit()
+                }
             }
 
             // Refresh is a glyph, not a Material button: no ripple, no accent.
@@ -676,6 +698,14 @@ ApplicationWindow {
                 color: ink.faint
                 font.pixelSize: 10
                 font.letterSpacing: 2
+            }
+
+            Text {
+                Layout.leftMargin: 20
+                visible: win.hasForecast
+                text: qsTr("Daily low → high")
+                color: ink.faint
+                font.pixelSize: 11
             }
 
             ColumnLayout {

@@ -954,7 +954,8 @@ double precipAt(const LocationWeather &item, const QDateTime &at) {
 }
 
 QJsonObject stateJson(const QList<LocationWeather> &items, const Aggregate &combined,
-                      const QDateTime &updated, const QList<SourceStatus> &sources) {
+                      const QDateTime &updated, const QList<SourceStatus> &sources,
+                      const QString &windUnit) {
     // The topbar shows one place: the home place, or the first one without a home.
     const LocationWeather *local = nullptr;
     for (const auto &item : items)
@@ -1079,8 +1080,10 @@ QJsonObject stateJson(const QList<LocationWeather> &items, const Aggregate &comb
             {"label", weatherLabel(d.code)},
         });
 
+    const QString selectedUnit = windUnit == QLatin1String("m/s") ? QStringLiteral("m/s") : QStringLiteral("km/h");
     return QJsonObject{
         {"updated", updated.toSecsSinceEpoch()},
+        {"windUnit", selectedUnit},
         {"summary", summary},
         {"local", localJson},
         {"locations", locations},

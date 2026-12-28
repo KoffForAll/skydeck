@@ -2,10 +2,12 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUrlQuery>
@@ -14,7 +16,7 @@
 namespace {
 
 // Yr's terms ask clients to identify themselves.
-const char kUserAgent[] = "Skydeck/0.1.0";
+const char kUserAgent[] = "Skydeck/0.2.0";
 
 QVariantList toVariantList(const QList<Location> &list) {
     QVariantList out;
@@ -62,6 +64,15 @@ Backend::Backend(const QString &configPath, const QString &statePath, QObject *p
       m_statePath(statePath.isEmpty() ? userFile(QStandardPaths::GenericStateLocation, "/.local/state", "state.json")
                                       : statePath),
       m_locations(loadLocations(m_configPath)) {
+    m_preferencesPath = QFileInfo(m_configPath).dir().filePath("preferences.json");
+    if (configPath.isEmpty() && !statePath.isEmpty())
+        m_preferencesPath = QFileInfo(m_statePath).dir().filePath("preferences.json");
+    QFile preferences(m_preferencesPath);
+    if (preferences.open(QIODevice::ReadOnly)) {
+        const QString unit = QJsonDocument::fromJson(preferences.readAll()).object().value("windUnit").toString();
+        if (unit == "km/h" || unit == "m/s")
+            m_windUnit = unit;
+    }
     // Show the last good forecast straight away; the refresh replaces it.
     QFile file(m_statePath);
     if (file.open(QIODevice::ReadOnly))
@@ -247,7 +258,7 @@ void Backend::finishFetches() {
         return;
     }
 
-    const QJsonObject state = stateJson(items, aggregate(items), QDateTime::currentDateTimeUtc(), statuses);
+    const QJsonObject state = stateJson(items, aggregate(items), QDateTime::currentDateTimeUtc(), statuses, m_windUnit);
     QString writeError;
     const bool written = writeState(m_statePath, state, &writeError);
 
@@ -264,6 +275,22 @@ void Backend::finishFetches() {
                   ? QString()
                   : tr("Partial forecast: %1 unavailable.").arg(unavailable.join(", ")));
     emit refreshFinished(true);
+}
+
+void Backend::toggleWindUnit() {
+    m_windUnit = m_windUnit == QLatin1String("km/h") ? QStringLiteral("m/s") : QStringLiteral("km/h");
+    QDir().mkpath(QFileInfo(m_preferencesPath).absolutePath());
+    QSaveFile file(m_preferencesPath);
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(QJsonDocument(QJsonObject{{"windUnit", m_windUnit}}).toJson(QJsonDocument::Indented));
+        file.commit();
+    }
+    emit windUnitChanged();
+    if (!m_data.isEmpty()) {
+        m_data.insert("windUnit", m_windUnit);
+        emit dataChanged();
+        writeState(m_statePath, QJsonObject::fromVariantMap(m_data));
+    }
 }
 
 void Backend::search(const QString &text) {

@@ -115,6 +115,23 @@ private slots:
         QCOMPARE(backend.locations().size(), defaultLocations().size());
     }
 
+    void windUnitPreferenceRoundTrips()
+    {
+        QTemporaryDir dir;
+        QFile preferences(dir.filePath("preferences.json"));
+        QVERIFY(preferences.open(QIODevice::WriteOnly));
+        preferences.write("{\"windUnit\":\"m/s\"}");
+        preferences.close();
+
+        Backend backend(dir.filePath("locations.json"), dir.filePath("state.json"));
+        QCOMPARE(backend.windUnit(), QString("m/s"));
+        backend.toggleWindUnit();
+        QCOMPARE(backend.windUnit(), QString("km/h"));
+
+        Backend reloaded(dir.filePath("locations.json"), dir.filePath("state.json"));
+        QCOMPARE(reloaded.windUnit(), QString("km/h"));
+    }
+
     void defaultStartsWithTheCapitalAsHome()
     {
         const auto defaults = defaultLocations();
@@ -312,6 +329,14 @@ private slots:
         QCOMPARE(sources.at(1).toObject().value("ok").toBool(), false);
         QCOMPARE(state.value("locations").toArray().at(0).toObject()
                      .value("sources").toArray().at(0).toString(), QString("Open-Meteo"));
+    }
+
+    void stateCarriesWindUnit()
+    {
+        const auto items = parseForecast(kTwoPlaces, {{"A", 60.9, 26.6}, {"B", 65.0, 25.4}});
+        const QJsonObject state = stateJson(items, aggregate(items),
+                                            QDateTime::fromSecsSinceEpoch(1000, QTimeZone::utc()), {}, "m/s");
+        QCOMPARE(state.value("windUnit").toString(), QString("m/s"));
     }
 
     void aggregatesCurrentConditions()
