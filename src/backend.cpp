@@ -18,7 +18,7 @@
 namespace {
 
 // Yr's terms ask clients to identify themselves.
-const char kUserAgent[] = "Skydeck/0.2.0";
+const char kUserAgent[] = "Skydeck/0.3.0";
 
 QVariantList toVariantList(const QList<Location> &list) {
     QVariantList out;

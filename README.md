@@ -45,7 +45,9 @@ estimated from millimetres. Refresh if cycling data is missing or outdated.
 
 These are forecast-based suggestions, not road-condition or safety guarantees.
 The app does not know route direction, hourly wind gusts or actual ice; check
-local warnings and conditions before leaving.
+local warnings and conditions before leaving. The cycling feature is included
+in the desktop and mobile layout source; this release does not include a signed
+APK.
 
 ## Use
 
@@ -92,7 +94,7 @@ The plugin honours `XDG_STATE_HOME` and falls back to `~/.local/state`.
 
 The project is MIT-licensed. Yr/MET Norway and FMI data require CC BY 4.0
 attribution; Open-Meteo does not require attribution. The app uses only free,
-keyless public endpoints and sends a descriptive `Skydeck/0.2.0` User-Agent.
+keyless public endpoints and sends a descriptive `Skydeck/0.3.0` User-Agent.
 
 Language follows Omarchy's setup (English and Finnish are included).
 
