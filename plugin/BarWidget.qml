@@ -7,14 +7,21 @@ import qs.Ui as Ui
 
 // Bar pill for Skydeck, styled like the battery pill (icon, then value): the
 // home place's temperature from the forecast the app (or its refresh timer) writes
-// to $XDG_STATE_HOME/skydeck/state.json (or ~/.local/state). The file is watched, so the pill follows
-// every refresh without the app being open.
+// to $XDG_STATE_HOME/skydeck/state.json (or ~/.local/state). Changes trigger a
+// bounded, asynchronous read, so the pill follows refreshes without the app open.
 // Left click opens the app; right click refreshes the forecast now.
 Ui.BarWidget {
   id: root
   moduleName: "antti.skydeck"
 
+  // The cache also contains seven days of hourly forecasts per place. Allow
+  // ample room for ordinary caches, but bound both input bytes and tooltip work.
+  readonly property int maxCacheBytes: 2 * 1024 * 1024
+  readonly property int maxLocations: 32
+  readonly property string statePath: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/skydeck/state.json"
+
   property var forecast: ({})
+  property bool readAgain: false
   // The topbar shows one place, the home place (see Backend::setHome), not the average.
   readonly property var local: forecast.local || null
   readonly property bool hasData: local !== null
@@ -39,17 +46,120 @@ Ui.BarWidget {
     }).join("\n")
   }
 
-  function parse(raw) {
-    try { return JSON.parse(String(raw || "")) } catch (e) { return ({}) }
+  function isRecord(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value)
   }
 
+  function validNumber(value, min, max) {
+    return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max
+  }
+
+  function validText(value, maxLength) {
+    return typeof value === "string" && value.length > 0 && value.length <= maxLength
+      && !/[\u0000-\u001f\u007f<>]/.test(value)
+  }
+
+  // Retain only the fields used by the bar. Never pass unchecked JSON through
+  // to bindings, and never iterate an unbounded location list.
+  function parse(raw, byteCount) {
+    if (typeof raw !== "string" || !Number.isInteger(byteCount) ||
+        byteCount <= 0 || byteCount > maxCacheBytes || raw.length > maxCacheBytes)
+      return ({})
+    try {
+      const data = JSON.parse(raw)
+      if (!isRecord(data) || !isRecord(data.local) ||
+          !Array.isArray(data.locations) || data.locations.length > maxLocations)
+        return ({})
+
+      const l = data.local
+      if (!validNumber(l.temp, -150, 100) || !validNumber(l.wind, 0, 1000) ||
+          !validNumber(l.precip, 0, 100) || !validText(l.icon, 8))
+        return ({})
+
+      // Old Skydeck builds may omit the unit; the historical default is km/h.
+      const unit = data.windUnit === undefined ? "km/h" : data.windUnit
+      if (unit !== "km/h" && unit !== "m/s")
+        return ({})
+
+      const locations = []
+      for (let i = 0; i < data.locations.length; ++i) {
+        const place = data.locations[i]
+        if (!isRecord(place) || typeof place.ok !== "boolean")
+          return ({})
+        // Unavailable places have no current forecast in the writer's schema.
+        if (!place.ok) continue
+        if (typeof place.home !== "boolean" || !validText(place.name, 128) ||
+            !isRecord(place.current) || !validNumber(place.current.temp, -150, 100) ||
+            !validText(place.current.label, 128))
+          return ({})
+        locations.push({
+          ok: true, home: place.home, name: place.name,
+          current: { temp: place.current.temp, label: place.current.label }
+        })
+      }
+      return ({
+        local: { temp: l.temp, wind: l.wind, precip: l.precip, icon: l.icon },
+        windUnit: unit, locations: locations
+      })
+    } catch (e) {
+      return ({})
+    }
+  }
+
+  function readCache() {
+    // Coalesce bursts of filesystem changes while a read is in flight.
+    if (stateReader.running) {
+      readAgain = true
+      return
+    }
+    stateReader.running = true
+  }
+
+  Component.onCompleted: readCache()
+
+  // Use FileView only for notifications, never for reading the entire file.
+  // A bounded subprocess reads at most maxCacheBytes + 1, including if the
+  // file is replaced during a read. The timeout also bounds a stalled read.
   property FileView stateFile: FileView {
-    path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/skydeck/state.json"
+    preload: false
+    path: root.statePath
     watchChanges: true
     printErrors: false
-    onFileChanged: reload()
-    onLoaded: root.forecast = root.parse(text())
-    onLoadFailed: root.forecast = ({})
+    onFileChanged: if (!cacheDebounce.running) cacheDebounce.start()
+  }
+
+  Timer {
+    id: cacheDebounce
+    interval: 500
+    onTriggered: root.readCache()
+  }
+
+  // Recover if the cache directory did not exist when the watcher was set up,
+  // or if a filesystem notification was missed.
+  Timer {
+    interval: 15000
+    running: true
+    repeat: true
+    onTriggered: root.readCache()
+  }
+
+  Process {
+    id: stateReader
+    command: ["timeout", "--kill-after=1s", "2s", "head", "-c",
+      String(root.maxCacheBytes + 1), "--", root.statePath]
+    stdout: StdioCollector { id: cacheOutput }
+    onExited: function(exitCode, exitStatus) {
+      // Check the actual byte count (not UTF-16 string length) before decoding
+      // or parsing. A full-size read is rejected, not parsed as truncated JSON.
+      const bytes = cacheOutput.data.byteLength
+      root.forecast = exitCode === 0 && exitStatus === 0 &&
+          bytes > 0 && bytes <= root.maxCacheBytes
+        ? root.parse(cacheOutput.text, bytes) : ({})
+      if (root.readAgain) {
+        root.readAgain = false
+        cacheDebounce.restart()
+      }
+    }
   }
 
   Process {
