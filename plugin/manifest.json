@@ -3,7 +3,7 @@
   "id": "antti.skydeck",
   "name": "Skydeck",
   "version": "0.2.0",
-  "author": "Antti",
+  "author": "KoffForAll",
   "description": "Combined weather for your places, from the Skydeck app's shared forecast",
   "kinds": [
     "bar-widget"
