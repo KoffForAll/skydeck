@@ -3,6 +3,7 @@
         <file alias="Main.qml">Main.qml</file>
         <file alias="MobileMain.qml">MobileMain.qml</file>
         <file alias="WeatherIcon.qml">WeatherIcon.qml</file>
+        <file alias="CyclingDialog.qml">CyclingDialog.qml</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/fi.json">i18n/fi.json</file>
     </qresource>

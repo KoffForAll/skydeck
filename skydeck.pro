@@ -6,6 +6,7 @@ TEMPLATE = app
 
 HEADERS += \
     src/backend.h \
+    src/cycling.h \
     src/theme.h \
     src/translator.h \
     src/weather.h
@@ -13,6 +14,7 @@ HEADERS += \
 SOURCES += \
     src/main.cpp \
     src/backend.cpp \
+    src/cycling.cpp \
     src/theme.cpp \
     src/translator.cpp \
     src/weather.cpp

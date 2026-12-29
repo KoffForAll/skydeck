@@ -8,6 +8,7 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "cycling.h"
 #include "theme.h"
 #include "translator.h"
 #include "weather.h"
@@ -105,6 +106,139 @@ private:
     }
 
 private slots:
+    void cyclingValidatesProviderData()
+    {
+        const QList<Location> places{{"A",60.9,26.6},{"B",65.0,25.4}};
+        const auto missing = parseForecast(kTwoPlaces,places);
+        QCOMPARE(missing.first().hourly.first().cycling.sources,0);
+        auto single=QJsonDocument::fromJson(kTwoPlaces).array().first().toObject();
+        auto hourly=single.value("hourly").toObject();
+        hourly.insert("precipitation",QJsonArray{0.2,0.0});
+        hourly.insert("wind_speed_10m",QJsonArray{10.0,QJsonValue(QJsonValue::Null)});
+        single.insert("hourly",hourly);
+        auto open=parseForecast(QJsonDocument(single).toJson(),{places.first()}).first();
+        QCOMPARE(open.hourly.first().cycling.sources,1);
+        QCOMPARE(open.hourly.first().cycling.maxMm,0.2);
+        QCOMPARE(open.hourly.first().cycling.probability,10.0);
+        QCOMPARE(open.hourly.last().cycling.sources,0);
+        auto yr=parseSourceResponse(WeatherSource::Yr,kYrPlace,{places.first()}).first();
+        auto fmi=parseSourceResponse(WeatherSource::Fmi,kFmiPlace,{places.first()}).first();
+        for(const auto &item:{yr,fmi}) {
+            QCOMPARE(item.hourly.first().cycling.sources,1);
+            QCOMPARE(item.hourly.first().cycling.maxMm,1.0);
+            QVERIFY(qAbs(item.hourly.first().cycling.maxWind-7.2)<0.001);
+            QCOMPARE(item.hourly.first().cycling.probability,-1.0);
+        }
+        auto badYr=QByteArray(kYrPlace).replace("next_1_hours","next_6_hours");
+        QCOMPARE(parseSourceResponse(WeatherSource::Yr,badYr,{places.first()}).first().hourly.first().cycling.sources,0);
+        for (auto badFmi:{QByteArray(kFmiPlace).replace("<ParameterValue>2.0</ParameterValue>","<ParameterValue>NaN</ParameterValue>"),
+                          QByteArray(kFmiPlace).replace("<ParameterValue>33.0</ParameterValue>","<ParameterValue>33.2</ParameterValue>")}) {
+            QCOMPARE(parseSourceResponse(WeatherSource::Fmi,badFmi,{places.first()}).first().hourly.first().cycling.sources,0);
+        }
+    }
+
+    void cyclingConservativeMerge()
+    {
+        const Location loc{"A",60.9,26.6};
+        auto yr=parseSourceResponse(WeatherSource::Yr,kYrPlace,{loc}).first();
+        auto fmi=parseSourceResponse(WeatherSource::Fmi,kFmiPlace,{loc}).first();
+        auto third=yr;
+        third.source="Open-Meteo";
+        third.hourly[0].cycling={0,0,0,0,0,-1,true};
+        fmi.hourly[0].cycling={1,4,4,15,2,70,false};
+        fmi.hourly[0].temp=4;
+        const auto merged=mergePlace(loc,{yr,fmi,third});
+        const auto metric=merged.hourly.first().cycling;
+        QCOMPARE(metric.sources,2);
+        QCOMPARE(metric.minTemp,4.0);
+        QCOMPARE(metric.maxTemp,6.0);
+        QCOMPARE(metric.maxWind,15.0);
+        QCOMPARE(metric.maxMm,2.0);
+        QCOMPARE(metric.probability,70.0);
+        QVERIFY(metric.hazard);
+        QVERIFY(qAbs(merged.hourly.first().temp-(6+4+6)/3.0)<0.01);
+        const auto state=stateJson({merged},aggregate({merged}),QDateTime::currentDateTimeUtc());
+        auto roundtrip=state.value("locations").toArray().first().toObject().value("hourly").toArray().first().toObject().value("cycling").toObject();
+        QCOMPARE(roundtrip.value("sources").toInt(),2);
+        QVERIFY(roundtrip.value("hazard").toBool());
+    }
+
+    void cyclingStateFitsMarketplaceReadLimit()
+    {
+        const auto now=QDateTime::fromString("2027-06-01T08:00:00Z",Qt::ISODate);
+        QList<LocationWeather> places;
+        for(int p=0;p<32;p++) {
+            LocationWeather w;
+            w.location={QString("Test place %1").arg(p),60.9,26.6,p==0};
+            w.ok=true;w.source="Open-Meteo";w.sources={"Open-Meteo","Yr","FMI"};
+            for(int i=0;i<168;i++) {
+                Hour h;h.time=now.addSecs(i*3600);h.temp=7.333333333333333;h.code=2;
+                h.wind=12.333333333333333;h.precipMm=0.023333333333333;h.precipChance=15;
+                h.cycling={3,7.1,7.8,16.2,0.1,15,false};
+                w.hourly.append(h);
+            }
+            places.append(w);
+        }
+        QTemporaryDir d;
+        const auto path=d.filePath("state.json");
+        QVERIFY(writeState(path,stateJson(places,aggregate(places,now),now)));
+        QVERIFY(QFileInfo(path).size()<2*1024*1024);
+    }
+
+    void cyclingRanksAndRejectsBadWindows()
+    {
+        const qint64 now=QDateTime::fromString("2027-06-01T08:30:00Z",Qt::ISODate).toSecsSinceEpoch();
+        const qint64 start=now+1800;
+        QJsonObject good{{"sources",2},{"minTemp",10},{"maxTemp",13},{"maxWind",12},{"maxMm",0},{"probability",10},{"hazard",false}};
+        auto rain=good; rain["probability"]=85;
+        QJsonArray rows;
+        for(int i=0;i<8;i++) rows.append(QJsonObject{{"time",start+i*3600},{"cycling",i<6?good:rain}});
+        QJsonArray days{QJsonObject{{"date","2027-06-01"},{"sunrise",start-5*3600},{"sunset",start+11*3600}}};
+        QJsonObject place{{"ok",true},{"hourly",rows},{"daily",days}};
+        auto result=rankCyclingWindows(place,now,now,2);
+        QCOMPARE(result.value("status").toString(),QString("ready"));
+        auto windows=result.value("windows").toArray();
+        QCOMPARE(windows.size(),3);
+        qint64 last=now;
+        for(auto window:windows){
+            auto obj=window.toObject();
+            QVERIFY(obj["start"].toInteger()>=last);
+            QCOMPARE(obj["end"].toInteger()-obj["start"].toInteger(),7200);
+            QCOMPARE(obj["grade"].toString(),QString("favourable"));
+            last=obj["end"].toInteger();
+        }
+        QCOMPARE(rankCyclingWindows(place,now-21601,now,2).value("status").toString(),QString("stale"));
+        QCOMPARE(rankCyclingWindows(place,now,now,4).value("status").toString(),QString("incomplete"));
+        auto row=rows.first();
+        place["hourly"]=QJsonArray{row,row};
+        QCOMPARE(rankCyclingWindows(place,now,now,1).value("status").toString(),QString("incomplete"));
+        place["hourly"]=QJsonArray{row,rows.at(2)};
+        QCOMPARE(rankCyclingWindows(place,now,now,2).value("status").toString(),QString("incomplete"));
+        auto bad=good;bad["maxMm"]=-1;
+        place["hourly"]=QJsonArray{QJsonObject{{"time",start},{"cycling",bad}}};
+        QCOMPARE(rankCyclingWindows(place,now,now,1).value("status").toString(),QString("incomplete"));
+        good["probability"]=-1;good["sources"]=1;good["minTemp"]=1;
+        place["hourly"]=QJsonArray{QJsonObject{{"time",start},{"cycling",good}}};
+        place["daily"]=QJsonArray{days.first(),days.first()};
+        auto first=rankCyclingWindows(place,now,now,1).value("windows").toArray().first().toObject();
+        QCOMPARE(first["grade"].toString(),QString("caution"));
+        QCOMPARE(first["daylight"].toString(),QString("unknown"));
+        QCOMPARE(first["probability"].toDouble(),-1.0);
+        good["hazard"]=true;
+        place["hourly"]=QJsonArray{QJsonObject{{"time",start},{"cycling",good}}};
+        first=rankCyclingWindows(place,now,now,1).value("windows").toArray().first().toObject();
+        QCOMPARE(first["grade"].toString(),QString("unfavourable"));
+        place["hourly"]=QJsonArray{QJsonObject{{"time",start},{"cycling",rain}}};
+        first=rankCyclingWindows(place,now,now,1).value("windows").toArray().first().toObject();
+        QCOMPARE(first["grade"].toString(),QString("unfavourable"));
+        QVERIFY(first["reasons"].toArray().contains("rain"));
+        QTemporaryDir d;
+        writeFile(d.filePath("state.json"),QJsonDocument(QJsonObject{{"updated",now},{"locations",QJsonArray{place}}}).toJson());
+        Backend backend(d.filePath("locations.json"),d.filePath("state.json"));
+        QCOMPARE(backend.cyclingForecast(0,1,now).value("status").toString(),QString("ready"));
+        QCOMPARE(backend.cyclingForecast(1,1,now).value("status").toString(),QString("noForecast"));
+    }
+
     void startsEmptyWithoutState()
     {
         // Backend starts from the saved state without touching the network.

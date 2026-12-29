@@ -32,6 +32,12 @@ struct Current {
     bool hasPressure = false;
 };
 
+struct CyclingHour {
+    int sources = 0;
+    double minTemp = 0, maxTemp = 0, maxWind = 0, maxMm = 0, probability = -1;
+    bool hazard = false;
+};
+
 struct Hour {
     QDateTime time;
     double temp = 0;
@@ -42,6 +48,7 @@ struct Hour {
     // Millimetres per hour, averaged over the provider's interval.
     double precipMm = 0;
     double wind = 0;
+    CyclingHour cycling;
 };
 
 struct Day {

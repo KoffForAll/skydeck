@@ -33,6 +33,20 @@ so all surfaces use the same unit.
 Yr and FMI data are CC BY 4.0 (MET Norway and the Finnish Meteorological
 Institute). Open-Meteo needs no attribution.
 
+## Cycling weather
+
+Choose **Cycling** for the selected place, then choose a 1, 2 or 3 hour ride.
+Skydeck ranks up to three non-overlapping forecast windows in the next 24 hours.
+Unlike the regular consensus view, it uses the most conservative complete hourly
+source values for temperature, steady wind and precipitation, reports the
+minimum number of contributing sources, and considers daylight and weather
+hazards. Missing precipitation probabilities are marked unknown rather than
+estimated from millimetres. Refresh if cycling data is missing or outdated.
+
+These are forecast-based suggestions, not road-condition or safety guarantees.
+The app does not know route direction, hourly wind gusts or actual ice; check
+local warnings and conditions before leaving.
+
 ## Use
 
     skydeck              open the app

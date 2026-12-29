@@ -618,6 +618,16 @@ ApplicationWindow {
                 }
             }
 
+            Button {
+                objectName: "cyclingButton"
+                text: qsTr("Cycling")
+                Layout.fillWidth: true
+                Layout.leftMargin: 20
+                Layout.rightMargin: 20
+                Layout.topMargin: 8
+                onClicked: cyclingDialog.open()
+            }
+
             // Next 24 hours.
             Text {
                 Layout.leftMargin: 20
@@ -1226,5 +1236,11 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
             }
         }
+    }
+
+    CyclingDialog {
+        id: cyclingDialog
+        placeIndex: win.selected
+        placeName: win.place ? win.place.name : ""
     }
 }

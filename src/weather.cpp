@@ -55,6 +55,55 @@ int integer(const QJsonArray &array, int index) {
     return index < array.size() ? array.at(index).toInt() : 0;
 }
 
+bool knownWmoCode(int code) {
+    switch (code) {
+    case 0: case 1: case 2: case 3:
+    case 45: case 48:
+    case 51: case 53: case 55: case 56: case 57:
+    case 61: case 63: case 65: case 66: case 67:
+    case 71: case 73: case 75: case 77:
+    case 80: case 81: case 82:
+    case 85: case 86:
+    case 95: case 96: case 99:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool cyclingHazardCode(int code) {
+    switch (code) {
+    case 45: case 48:
+    case 56: case 57: case 66: case 67:
+    case 71: case 73: case 75: case 77: case 85: case 86:
+    case 95: case 96: case 99:
+        return true;
+    default:
+        return false;
+    }
+}
+
+void applyCycling(Hour &hour, bool timeValid, bool hasTemp, double temp, bool hasWind,
+                  double windKmh, bool hasMm, double mm, bool hasCode, int code,
+                  bool hasProbability, double probability) {
+    CyclingHour cycling;
+    const bool codeKnown = hasCode && knownWmoCode(code);
+    cycling.hazard = codeKnown && cyclingHazardCode(code);
+    const bool valid = timeValid && hasTemp && std::isfinite(temp) && temp >= -100 && temp <= 70
+                       && hasWind && std::isfinite(windKmh) && windKmh >= 0 && windKmh <= 250
+                       && hasMm && std::isfinite(mm) && mm >= 0 && mm <= 150 && codeKnown;
+    if (valid) {
+        cycling.sources = 1;
+        cycling.minTemp = temp;
+        cycling.maxTemp = temp;
+        cycling.maxWind = windKmh;
+        cycling.maxMm = mm;
+        if (hasProbability && std::isfinite(probability) && probability >= 0 && probability <= 100)
+            cycling.probability = probability;
+    }
+    hour.cycling = cycling;
+}
+
 LocationWeather parseOpenMeteoLocation(const QJsonObject &object, const Location &location) {
     LocationWeather out;
     out.location = location;
@@ -92,6 +141,28 @@ LocationWeather parseOpenMeteoLocation(const QJsonObject &object, const Location
         hour.precipChance = number(hPrecip, i);
         hour.precipMm = number(hMm, i);
         hour.wind = number(hWind, i);
+
+        const auto actualNumber = [i](const QJsonArray &array, double *value) {
+            if (i >= array.size())
+                return false;
+            const QJsonValue item = array.at(i);
+            if (!item.isDouble() || !std::isfinite(item.toDouble()))
+                return false;
+            *value = item.toDouble();
+            return true;
+        };
+        double temp = 0, wind = 0, mm = 0, probability = 0;
+        const bool hasTemp = actualNumber(hTemps, &temp);
+        const bool hasWind = actualNumber(hWind, &wind);
+        const bool hasMm = actualNumber(hMm, &mm);
+        const bool hasProbability = actualNumber(hPrecip, &probability);
+        double codeValue = 0;
+        const bool hasCodeNumber = actualNumber(hCodes, &codeValue)
+                                   && codeValue == std::floor(codeValue)
+                                   && codeValue >= -1 && codeValue <= 1000;
+        const int code = hasCodeNumber ? int(codeValue) : -1;
+        applyCycling(hour, hour.time.isValid(), hasTemp, temp, hasWind, wind, hasMm, mm,
+                     hasCodeNumber && knownWmoCode(code), code, hasProbability, probability);
         out.hourly.append(hour);
     }
 
@@ -335,12 +406,17 @@ LocationWeather parseYr(const QByteArray &body, const Location &location) {
             continue;
         const QJsonObject data = entry.value("data").toObject();
         const QJsonObject details = data.value("instant").toObject().value("details").toObject();
-        const double temp = details.value("air_temperature").toDouble();
-        const double wind = details.value("wind_speed").toDouble() * 3.6;
+        const QJsonValue tempValue = details.value("air_temperature");
+        const bool hasTemp = tempValue.isDouble() && std::isfinite(tempValue.toDouble());
+        const double temp = hasTemp ? tempValue.toDouble() : 0;
+        const QJsonValue windValue = details.value("wind_speed");
+        const bool hasWind = windValue.isDouble() && std::isfinite(windValue.toDouble());
+        const double wind = (hasWind ? windValue.toDouble() : 0) * 3.6;
         const double humidity = details.value("relative_humidity").toDouble();
         const double pressure = details.value("air_pressure_at_sea_level").toDouble();
 
         int code = 3;
+        bool codeKnown = false;
         double precipMm = 0;
         int intervalHours = 1;
         bool isDay = true;
@@ -357,6 +433,7 @@ LocationWeather parseYr(const QByteArray &body, const Location &location) {
             if (wmo < 0)
                 continue;
             code = wmo;
+            codeKnown = true;
             intervalHours = key == QLatin1String("next_1_hours") ? 1
                             : key == QLatin1String("next_6_hours") ? 6 : 12;
             const double amount = next.value("details").toObject()
@@ -367,6 +444,15 @@ LocationWeather parseYr(const QByteArray &body, const Location &location) {
             break;
         }
 
+        const QJsonObject nextHour = data.value("next_1_hours").toObject();
+        const int nextHourWmo = wmoFromYrSymbol(nextHour.value("summary").toObject()
+                                                    .value("symbol_code").toString());
+        const QJsonValue amountValue = nextHour.value("details").toObject()
+                                           .value("precipitation_amount");
+        const bool hasHourlyMm = nextHourWmo >= 0 && amountValue.isDouble()
+                                 && std::isfinite(amountValue.toDouble());
+        const double hourlyMm = hasHourlyMm ? amountValue.toDouble() : 0;
+
         Hour hour;
         hour.time = time;
         hour.temp = temp;
@@ -374,6 +460,8 @@ LocationWeather parseYr(const QByteArray &body, const Location &location) {
         hour.precipMm = precipMm;
         hour.precipChance = chanceFromMm(precipMm);
         hour.wind = wind;
+        applyCycling(hour, time.isValid(), hasTemp, temp, hasWind, wind, hasHourlyMm, hourlyMm,
+                     codeKnown, code, false, -1);
         out.hourly.append(hour);
 
         Current moment;
@@ -449,8 +537,10 @@ LocationWeather parseFmi(const QByteArray &body, const Location &location) {
             parameter = xml.readElementText();
         } else if (name == QLatin1String("ParameterValue")) {
             const QString text = xml.readElementText();
-            if (time.isValid() && !parameter.isEmpty())
-                rows[time].insert(parameter, text.toDouble());
+            bool ok = false;
+            const double value = text.toDouble(&ok);
+            if (time.isValid() && !parameter.isEmpty() && ok && std::isfinite(value))
+                rows[time].insert(parameter, value);
         } else if (name == QLatin1String("ExceptionText")) {
             exception = xml.readElementText();
         }
@@ -477,12 +567,24 @@ LocationWeather parseFmi(const QByteArray &body, const Location &location) {
         Hour hour;
         hour.time = it.key();
         hour.temp = values.value(QStringLiteral("temperature"));
-        hour.wind = values.value(QStringLiteral("windspeedms")) * 3.6;
+        const double rawWind = values.value(QStringLiteral("windspeedms"));
+        hour.wind = rawWind * 3.6;
         hour.precipMm = values.value(QStringLiteral("precipitation1h"));
         hour.precipChance = chanceFromMm(hour.precipMm);
-        const int symbol = qRound(values.value(QStringLiteral("weathersymbol3")));
-        const int wmo = wmoFromFmiSymbol(symbol);
+        const bool hasSymbol = values.contains(QStringLiteral("weathersymbol3"));
+        const double rawSymbol = hasSymbol ? values.value(QStringLiteral("weathersymbol3")) : 0;
+        const bool symbolValid = hasSymbol && std::isfinite(rawSymbol)
+                                 && rawSymbol >= -1000 && rawSymbol <= 1000
+                                 && std::floor(rawSymbol) == rawSymbol;
+        const int symbol = symbolValid ? qRound(rawSymbol) : -9999;
+        const int wmo = symbolValid ? wmoFromFmiSymbol(symbol) : -1;
         hour.code = wmo >= 0 ? wmo : 3;
+        const bool hasTemp = values.contains(QStringLiteral("temperature"));
+        const bool hasWind = values.contains(QStringLiteral("windspeedms"))
+                             && std::isfinite(rawWind) && rawWind >= 0;
+        const bool hasMm = values.contains(QStringLiteral("precipitation1h"));
+        applyCycling(hour, it.key().isValid(), hasTemp, hour.temp, hasWind, hour.wind, hasMm,
+                     hour.precipMm, wmo >= 0, wmo, false, -1);
         out.hourly.append(hour);
 
         const QString date = utcDate(it.key());
@@ -782,12 +884,34 @@ LocationWeather mergePlace(const Location &location, const QList<LocationWeather
         row.time = time;
         double tempTotal = 0, chanceTotal = 0, mmTotal = 0, windTotal = 0;
         QList<int> codes;
+        CyclingHour cycling;
+        bool haveCycling = false;
+        double cyclingMin = 0, cyclingMax = 0, cyclingWind = 0, cyclingMm = 0, cyclingProbability = -1;
         for (const Hour *hour : it.value()) {
             tempTotal += hour->temp;
             chanceTotal += hour->precipChance;
             mmTotal += hour->precipMm;
             windTotal += hour->wind;
             codes << hour->code;
+            if (hour->cycling.hazard)
+                cycling.hazard = true;
+            if (hour->cycling.sources > 0) {
+                if (!haveCycling) {
+                    cyclingMin = hour->cycling.minTemp;
+                    cyclingMax = hour->cycling.maxTemp;
+                    cyclingWind = hour->cycling.maxWind;
+                    cyclingMm = hour->cycling.maxMm;
+                    haveCycling = true;
+                } else {
+                    cyclingMin = std::min(cyclingMin, hour->cycling.minTemp);
+                    cyclingMax = std::max(cyclingMax, hour->cycling.maxTemp);
+                    cyclingWind = std::max(cyclingWind, hour->cycling.maxWind);
+                    cyclingMm = std::max(cyclingMm, hour->cycling.maxMm);
+                }
+                cycling.sources += hour->cycling.sources;
+                if (hour->cycling.probability >= 0)
+                    cyclingProbability = std::max(cyclingProbability, hour->cycling.probability);
+            }
         }
         const int count = it.value().size();
         row.temp = tempTotal / count;
@@ -795,6 +919,14 @@ LocationWeather mergePlace(const Location &location, const QList<LocationWeather
         row.precipMm = mmTotal / count;
         row.wind = windTotal / count;
         row.code = consensusCode(codes);
+        if (haveCycling) {
+            cycling.minTemp = cyclingMin;
+            cycling.maxTemp = cyclingMax;
+            cycling.maxWind = cyclingWind;
+            cycling.maxMm = cyclingMm;
+            cycling.probability = cyclingProbability;
+        }
+        row.cycling = cycling;
         out.hourly.append(row);
     }
 
@@ -1027,8 +1159,8 @@ QJsonObject stateJson(const QList<LocationWeather> &items, const Aggregate &comb
                 {"label", weatherLabel(c.code)},
             });
             QJsonArray hourly;
-            for (const auto &h : item.hourly)
-                hourly.append(QJsonObject{
+            for (const auto &h : item.hourly) {
+                QJsonObject hourJson{
                     {"time", h.time.toSecsSinceEpoch()},
                     {"temp", h.temp},
                     {"code", h.code},
@@ -1036,7 +1168,20 @@ QJsonObject stateJson(const QList<LocationWeather> &items, const Aggregate &comb
                     {"mm", h.precipMm},
                     {"wind", h.wind},
                     {"icon", weatherGlyph(wttrCode(h.code), false)},
-                });
+                };
+                if (h.cycling.sources > 0) {
+                    hourJson.insert("cycling", QJsonObject{
+                        {"sources", h.cycling.sources},
+                        {"minTemp", h.cycling.minTemp},
+                        {"maxTemp", h.cycling.maxTemp},
+                        {"maxWind", h.cycling.maxWind},
+                        {"maxMm", h.cycling.maxMm},
+                        {"probability", h.cycling.probability},
+                        {"hazard", h.cycling.hazard},
+                    });
+                }
+                hourly.append(hourJson);
+            }
             entry.insert("hourly", hourly);
             QJsonArray daily;
             for (const auto &d : item.daily)
@@ -1103,7 +1248,7 @@ bool writeState(const QString &path, const QJsonObject &state, QString *error) {
             *error = file.errorString();
         return false;
     }
-    file.write(QJsonDocument(state).toJson(QJsonDocument::Indented));
+    file.write(QJsonDocument(state).toJson(QJsonDocument::Compact));
     if (!file.commit()) {
         if (error)
             *error = file.errorString();

@@ -40,6 +40,7 @@ public:
     Q_INVOKABLE void removeLocation(int index);
     Q_INVOKABLE void setHome(int index);
     Q_INVOKABLE void toggleWindUnit();
+    Q_INVOKABLE QVariantMap cyclingForecast(int placeIndex, int durationHours, qint64 nowSeconds) const;
 
 signals:
     void locationsChanged();

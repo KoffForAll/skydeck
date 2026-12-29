@@ -217,6 +217,11 @@ ApplicationWindow {
                     onClicked: backend.primaryAction()
                 }
                 Button {
+                    objectName: "cyclingButton"
+                    text: qsTr("Cycling")
+                    onClicked: cyclingDialog.open()
+                }
+                Button {
                     text: backend.windUnit
                     onClicked: backend.toggleWindUnit()
                     ToolTip.visible: hovered
@@ -546,5 +551,11 @@ ApplicationWindow {
                 Label { text: qsTr("Q — quit") }
             }
         }
+    }
+
+    CyclingDialog {
+        id: cyclingDialog
+        placeIndex: win.selected
+        placeName: win.place ? win.place.name : ""
     }
 }

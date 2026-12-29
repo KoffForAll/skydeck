@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "cycling.h"
 
 #include <QDir>
 #include <QFile>
@@ -12,6 +13,7 @@
 #include <QTimer>
 #include <QUrlQuery>
 #include <algorithm>
+#include <cmath>
 
 namespace {
 
@@ -426,4 +428,19 @@ void Backend::setNotice(const QString &notice) {
         return;
     m_notice = notice;
     emit noticeChanged();
+}
+
+QVariantMap Backend::cyclingForecast(int placeIndex, int durationHours, qint64 nowSeconds) const
+{
+    const QJsonObject state = QJsonObject::fromVariantMap(m_data);
+    const QJsonArray places = state.value("locations").toArray();
+    const QJsonValue stamp = state.value("updated");
+    const double value = stamp.toDouble(-1);
+    if (placeIndex < 0 || placeIndex >= places.size() || !places.at(placeIndex).isObject()
+        || !stamp.isDouble() || !std::isfinite(value) || std::floor(value) != value
+        || value < 946684800.0 || value > 4102444800.0) {
+        return QVariantMap{{"status", QStringLiteral("noForecast")}, {"windows", QVariantList{}}};
+    }
+    return rankCyclingWindows(places.at(placeIndex).toObject(), static_cast<qint64>(value),
+                              nowSeconds, durationHours).toVariantMap();
 }
