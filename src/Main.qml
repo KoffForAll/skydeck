@@ -58,7 +58,10 @@ ApplicationWindow {
     }
 
     function fmtDay(date) {
-        return Qt.formatDate(new Date(date + "T12:00:00"), "ddd d.M.")
+        const day = new Date(date + "T12:00:00")
+        const locale = Qt.locale(translator.language)
+        const weekday = day.toLocaleDateString(locale, "ddd")
+        return weekday.charAt(0).toUpperCase() + weekday.slice(1) + " " + day.toLocaleDateString(locale, "d.M.")
     }
 
     // Adding a place has to show the place: the popup closes either way, so

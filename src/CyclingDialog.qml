@@ -148,11 +148,20 @@ Dialog {
         return qsTr("Highest precipitation chance: %1 %").arg(Math.round(n))
     }
 
+    function localizedDateTime(seconds) {
+        const date = new Date(seconds * 1000)
+        const locale = Qt.locale(translator.language)
+        const day = date.toLocaleDateString(locale, "ddd")
+        // Finnish abbreviations are conventionally lower case in Qt.
+        // Match the short capitalized weekday shown in the rest of the UI.
+        const titleDay = day.charAt(0).toUpperCase() + day.slice(1)
+        return titleDay + " " + date.toLocaleString(locale, "d.M. HH:mm")
+    }
+
     function timeRangeText(startSeconds, endSeconds) {
-        var fmt = "ddd d.M. HH:mm"
         return qsTr("%1 – %2")
-            .arg(Qt.formatDateTime(new Date(startSeconds * 1000), fmt))
-            .arg(Qt.formatDateTime(new Date(endSeconds * 1000), fmt))
+            .arg(localizedDateTime(startSeconds))
+            .arg(localizedDateTime(endSeconds))
     }
 
     contentItem: ColumnLayout {
@@ -216,14 +225,25 @@ Dialog {
             }
         }
 
-        ScrollView {
+        Flickable {
             id: scroll
+            objectName: "cyclingResultsScroll"
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
+            contentWidth: width
+            contentHeight: resultColumn.implicitHeight
+            flickableDirection: Flickable.VerticalFlick
+            boundsBehavior: Flickable.StopAtBounds
+
+            ScrollBar.vertical: ScrollBar {
+                id: verticalBar
+                policy: ScrollBar.AsNeeded
+            }
 
             ColumnLayout {
-                width: scroll.availableWidth
+                id: resultColumn
+                width: Math.max(0, scroll.width - verticalBar.width)
                 spacing: 12
 
                 Label {
