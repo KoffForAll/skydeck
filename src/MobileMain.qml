@@ -114,6 +114,24 @@ ApplicationWindow {
         })
     }
 
+    function conditionText(code, fallback) {
+        const lang = translator.language
+        if (code === undefined || code === null) return translator.text(fallback || "")
+        if (code === 0) return qsTr("Clear sky")
+        if (code === 1) return qsTr("Mainly clear")
+        if (code === 2) return qsTr("Partly cloudy")
+        if (code === 3) return qsTr("Overcast")
+        if ([45,48].includes(code)) return qsTr("Fog")
+        if ([51,53,55,56,57].includes(code)) return qsTr("Drizzle")
+        if ([61,63,65,66,67].includes(code)) return qsTr("Rain")
+        if ([71,73,75,77].includes(code)) return qsTr("Snow")
+        if ([80,81,82].includes(code)) return qsTr("Rain showers")
+        if ([85,86].includes(code)) return qsTr("Snow showers")
+        if (code === 95) return qsTr("Thunderstorm")
+        if ([96,99].includes(code)) return qsTr("Thunderstorm with hail")
+        return qsTr("Unknown")
+    }
+
     function days() {
         const source = place ? (place.daily || []) : []
         return source.map(function (d) {
@@ -257,6 +275,8 @@ ApplicationWindow {
                     onClicked: backend.toggleWindUnit()
                 }
             }
+
+            LanguageChoice { compact: true; implicitWidth: 54; implicitHeight: 40; font.pixelSize: 11 }
 
             // Refresh is a glyph, not a Material button: no ripple, no accent.
             // It is drawn rather than typed, because the phone's system fonts
@@ -556,7 +576,7 @@ ApplicationWindow {
 
                         Text {
                             Layout.fillWidth: true
-                            text: win.now && win.now.label ? win.now.label : qsTr("No reading")
+                            text: win.now && win.now.label ? win.conditionText(win.now.code, win.now.label) : qsTr("No reading")
                             color: ink.text
                             font.pixelSize: 15
                             elide: Text.ElideRight
@@ -757,7 +777,7 @@ ApplicationWindow {
 
                             Text {
                                 Layout.fillWidth: true
-                                text: modelData.label
+                                text: win.conditionText(modelData.code, modelData.label)
                                 color: ink.dim
                                 font.pixelSize: 12
                                 elide: Text.ElideRight

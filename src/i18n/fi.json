@@ -108,5 +108,13 @@
   "km/h": "km/h",
   "m/s": "m/s",
   "unknown": "ei tiedossa",
-  "Best riding windows – next 24 hours": "Parhaat lenkkiajat – seuraavat 24 tuntia"
+  "Best riding windows – next 24 hours": "Parhaat lenkkiajat – seuraavat 24 tuntia",
+  "%1 / %2": "%1 / %2",
+  "%n clips": {
+    "one": "%n leike",
+    "other": "%n leikettä"
+  },
+  "Language": "Kieli",
+  "Save": "Tallenna",
+  "System / Auto": "Automaattinen"
 }

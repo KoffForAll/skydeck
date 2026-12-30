@@ -20,6 +20,27 @@ Ui.BarWidget {
   readonly property int maxLocations: 32
   readonly property string statePath: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/skydeck/state.json"
 
+  LanguagePreference { id: lang; path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/skydeck/language" }
+  LanguageStrings { id: strings; preference: lang.value; directory: Qt.resolvedUrl("i18n") }
+
+  function condition(c) {
+    const code = c.code
+    if (code === undefined || code === null) return strings.t(c.label, c.label)
+    if (code === 0) return strings.t("Clear sky")
+    if (code === 1) return strings.t("Mainly clear")
+    if (code === 2) return strings.t("Partly cloudy")
+    if (code === 3) return strings.t("Overcast")
+    if ([45,48].includes(code)) return strings.t("Fog")
+    if ([51,53,55,56,57].includes(code)) return strings.t("Drizzle")
+    if ([61,63,65,66,67].includes(code)) return strings.t("Rain")
+    if ([71,73,75,77].includes(code)) return strings.t("Snow")
+    if ([80,81,82].includes(code)) return strings.t("Rain showers")
+    if ([85,86].includes(code)) return strings.t("Snow showers")
+    if (code === 95) return strings.t("Thunderstorm")
+    if ([96,99].includes(code)) return strings.t("Thunderstorm with hail")
+    return strings.t("Unknown")
+  }
+
   property var forecast: ({})
   property bool readAgain: false
   // The topbar shows one place, the home place (see Backend::setHome), not the average.
@@ -42,7 +63,7 @@ Ui.BarWidget {
   readonly property string tooltip: {
     if (!hasData) return ""
     return (forecast.locations || []).filter(function(l) { return l.ok }).map(function(l) {
-      return (l.home ? "⌂ " : "  ") + l.name + "  " + Math.round(l.current.temp) + "°  " + l.current.label
+      return (l.home ? "⌂ " : "  ") + l.name + "  " + Math.round(l.current.temp) + "°  " + root.condition(l.current)
     }).join("\n")
   }
 
@@ -94,7 +115,8 @@ Ui.BarWidget {
           return ({})
         locations.push({
           ok: true, home: place.home, name: place.name,
-          current: { temp: place.current.temp, label: place.current.label }
+          current: { temp: place.current.temp, label: place.current.label,
+                     code: Number.isInteger(place.current.code) && place.current.code >= 0 && place.current.code <= 99 ? place.current.code : undefined }
         })
       }
       return ({

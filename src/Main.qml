@@ -121,6 +121,24 @@ ApplicationWindow {
         })
     }
 
+    function conditionText(code, fallback) {
+        const lang = translator.language
+        if (code === undefined || code === null) return translator.text(fallback || "")
+        if (code === 0) return qsTr("Clear sky")
+        if (code === 1) return qsTr("Mainly clear")
+        if (code === 2) return qsTr("Partly cloudy")
+        if (code === 3) return qsTr("Overcast")
+        if ([45,48].includes(code)) return qsTr("Fog")
+        if ([51,53,55,56,57].includes(code)) return qsTr("Drizzle")
+        if ([61,63,65,66,67].includes(code)) return qsTr("Rain")
+        if ([71,73,75,77].includes(code)) return qsTr("Snow")
+        if ([80,81,82].includes(code)) return qsTr("Rain showers")
+        if ([85,86].includes(code)) return qsTr("Snow showers")
+        if (code === 95) return qsTr("Thunderstorm")
+        if ([96,99].includes(code)) return qsTr("Thunderstorm with hail")
+        return qsTr("Unknown")
+    }
+
     function days() {
         const source = place ? (place.daily || []) : []
         return source.map(function (d) {
@@ -129,6 +147,7 @@ ApplicationWindow {
                 max: d.max,
                 min: d.min,
                 icon: d.icon,
+                code: d.code,
                 label: d.label,
                 sunrise: d.sunrise,
                 sunset: d.sunset
@@ -211,6 +230,7 @@ ApplicationWindow {
                     implicitHeight: 28
                 }
 
+                LanguageChoice { }
                 Button {
                     text: qsTr("Refresh")
                     enabled: !backend.busy
@@ -314,7 +334,7 @@ ApplicationWindow {
                             font.bold: true
                         }
                         Label {
-                            text: win.now && win.now.label ? win.now.label : ""
+                            text: win.now && win.now.label ? win.conditionText(win.now.code, win.now.label) : ""
                             font.pixelSize: 16
                             color: "#c8c8d0"
                         }
@@ -425,7 +445,7 @@ ApplicationWindow {
                                 spacing: 12
                                 Label { Layout.preferredWidth: 96; text: fmtDay(modelData.date) }
                                 Label { text: modelData.icon; font.pixelSize: 20; color: theme.accent }
-                                Label { Layout.preferredWidth: 130; text: modelData.label; elide: Text.ElideRight; color: "#c8c8d0" }
+                                Label { Layout.preferredWidth: 130; text: win.conditionText(modelData.code, modelData.label); elide: Text.ElideRight; color: "#c8c8d0" }
                                 Label { Layout.preferredWidth: 36; text: fmtTemp(modelData.min); color: "#7fb8ff"; horizontalAlignment: Text.AlignRight }
                                 // Range bar on one scale for the whole week.
                                 Item {

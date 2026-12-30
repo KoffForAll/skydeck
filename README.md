@@ -121,3 +121,6 @@ what the topbar pill shows, and what the widget shows.
 ## License
 
 MIT, see LICENSE.
+
+### Interface language
+Choose the language button: System / Auto follows the Omarchy desktop (Android uses the device locale), or choose English, Suomi or Deutsch explicitly. Missing language catalogs/strings fall back to English; news and place names are not translated. Other languages can be added as src/i18n/<code>.json and registered in src/resources.qrc.

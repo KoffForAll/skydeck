@@ -1,3 +1,5 @@
+// Translator follows Omarchy's language file; catalog and plural handling are
+// patterned on Omarchy's own apps (Omacut, Monologue; MIT, DHH).
 #include "translator.h"
 
 #include <QDir>
@@ -8,11 +10,31 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QRegularExpression>
+#include <QSaveFile>
+#include <QVariantMap>
+#include <QStandardPaths>
 
-Translator::Translator(const QString &languageFile, const QString &catalogDirectory, QObject *parent)
+namespace {
+
+// Two-letter codes plus regional variants (pt-BR); anything else is ignored.
+bool validCode(const QString &code) {
+    static const QRegularExpression valid("^[a-z]{2,3}(-[A-Za-z]{2})?$");
+    return valid.match(code).hasMatch();
+}
+
+} // namespace
+
+Translator::Translator(const QString &languageFile, const QString &catalogDirectory, const QString &overrideFile,
+                       QObject *parent)
     : QTranslator(parent),
       m_languageFile(languageFile.isEmpty() ? QDir::homePath() + "/.config/omarchy/language" : languageFile),
-      m_catalogDirectory(catalogDirectory) {
+      m_catalogDirectory(catalogDirectory),
+      m_overrideFile(overrideFile),
+      m_systemLanguage(QLocale::system().bcp47Name()),
+      m_explicitLanguageFile(!languageFile.isEmpty()) {
+#ifdef Q_OS_ANDROID
+    if (!m_explicitLanguageFile) m_languageFile.clear();
+#endif
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
@@ -26,9 +48,85 @@ QString Translator::readLanguage(const QString &path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return "en";
-    const QString code = QString::fromUtf8(file.readLine()).trimmed();
-    static const QRegularExpression valid("^[a-z]{2,3}(-[A-Za-z]{2})?$");
-    return valid.match(code).hasMatch() ? code : "en";
+    const QString code = QString::fromUtf8(file.readLine(64)).trimmed();
+    return validCode(code) ? code : "en";
+}
+
+// The app's own pick, or an empty string when it has never been set.
+QString Translator::readOverride(const QString &path) {
+    if (path.isEmpty())
+        return {};
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    const QString code = QString::fromUtf8(file.readLine(64)).trimmed();
+    return code == QLatin1String("auto") || validCode(code) ? code : QString();
+}
+
+bool Translator::saveOverride(const QString &code) const {
+    if (m_overrideFile.isEmpty()) return false;
+    if (!QDir().mkpath(QFileInfo(m_overrideFile).absolutePath())) return false;
+    QSaveFile file(m_overrideFile);
+    if (!file.open(QIODevice::WriteOnly)) return false;
+    const QByteArray value = code.toUtf8() + '\n';
+    return file.write(value) == value.size() && file.commit();
+}
+
+QStringList Translator::catalogCodes() const {
+    QStringList result{"en"};
+    const QDir catalog(m_catalogDirectory);
+    for (const QString &file : catalog.entryList({"*.json"}, QDir::Files, QDir::Name)) {
+        const QString code = file.chopped(5);
+        if (!validCode(code) || result.contains(code)) continue;
+        QFile in(catalog.filePath(file));
+        if (in.open(QIODevice::ReadOnly) && in.size() <= 1024*1024 &&
+            !QJsonDocument::fromJson(in.readAll()).object().isEmpty())
+            result << code;
+    }
+    return result;
+}
+
+QString Translator::resolvedLanguage(const QString &requested) const {
+    const QStringList codes = catalogCodes();
+    if (codes.contains(requested)) return requested;
+    const QString base = requested.section('-', 0, 0).section('_', 0, 0);
+    if (codes.contains(base)) return base;
+    return "en";
+}
+
+QVariantList Translator::languages() const {
+    QVariantList entries;
+    entries.append(QVariantMap{{"code","auto"},{"name", QStringLiteral("System / Auto")}});
+    for (const QString &code : catalogCodes()) {
+        const QString name = code == "en" ? QStringLiteral("English") :
+            QLocale(code).nativeLanguageName();
+        entries.append(QVariantMap{{"code",code},{"name",name.isEmpty() ? code : name}});
+    }
+    return entries;
+}
+
+bool Translator::setLanguage(const QString &code) {
+    if (code != "auto" && !catalogCodes().contains(code)) return false;
+    if (!saveOverride(code)) return false;
+    reload();
+    return true;
+}
+
+QString Translator::text(const QString &source) const {
+    const QByteArray utf8 = source.toUtf8();
+    const QString translated = translate(nullptr, utf8.constData());
+    return translated.isEmpty() ? source : translated;
+}
+
+// auto → fi → en → auto; reading Finnish news in Finnish is the useful default
+// to try first, and auto returns to whatever the desktop says.
+void Translator::cycleLanguage() {
+    QString next = QStringLiteral("auto");
+    if (m_overrideCode == QLatin1String("auto"))
+        next = QStringLiteral("fi");
+    else if (m_overrideCode == QLatin1String("fi"))
+        next = QStringLiteral("en");
+    setLanguage(next);
 }
 
 // CLDR cardinal plural categories for whole counts, for Omarchy's languages
@@ -83,7 +181,7 @@ QString Translator::translate(const char *, const char *sourceText, const char *
     // A null string tells Qt there is no translation, so it shows the English.
     const QJsonValue value = m_strings.value(QString::fromUtf8(sourceText));
     if (value.isString())
-        return value.toString();
+        return value.toString() == QString::fromUtf8(sourceText) ? QString() : value.toString();
     if (value.isObject()) {
         const QJsonObject forms = value.toObject();
         const QString form = forms.value(n < 0 ? "other" : pluralCategory(m_language, n)).toString();
@@ -99,15 +197,31 @@ void Translator::reload() {
 
     // omarchy-language replaces the file, which drops it from the watch, and a
     // first pick creates it; watch its directory too and re-arm every time.
-    const QString directory = QFileInfo(m_languageFile).absolutePath();
-    if (QFileInfo::exists(directory))
-        m_watcher.addPath(directory);
+    const QString languageDirectory = QFileInfo(m_languageFile).absolutePath();
+    if (!m_languageFile.isEmpty() && QFileInfo::exists(languageDirectory))
+        m_watcher.addPath(languageDirectory);
     if (QFileInfo::exists(m_languageFile))
         m_watcher.addPath(m_languageFile);
+    if (!m_overrideFile.isEmpty()) {
+        const QString overrideDirectory = QFileInfo(m_overrideFile).absolutePath();
+        if (QFileInfo::exists(overrideDirectory))
+            m_watcher.addPath(overrideDirectory);
+        if (QFileInfo::exists(m_overrideFile))
+            m_watcher.addPath(m_overrideFile);
+    }
+
+    // The app's own pick wins over the desktop language, and "auto" (or no
+    // file at all) hands control back to Omarchy.
+    QString overrideCode = readOverride(m_overrideFile);
+    if (overrideCode != "auto" && !catalogCodes().contains(overrideCode))
+        overrideCode = "auto";
+    const QString automatic = m_explicitLanguageFile || QFileInfo::exists(m_languageFile)
+        ? readLanguage(m_languageFile) : m_systemLanguage;
+    const QString language = resolvedLanguage(overrideCode.isEmpty() || overrideCode == "auto" ? automatic : overrideCode);
+    const QString shownOverride = overrideCode.isEmpty() ? QStringLiteral("auto") : overrideCode;
 
     // Catalogs are compiled in, so only a different language needs a reload.
-    const QString language = readLanguage(m_languageFile);
-    if (language == m_language)
+    if (language == m_language && shownOverride == m_overrideCode)
         return;
 
     // English first (it carries the plural forms of counted strings), then
@@ -127,6 +241,7 @@ void Translator::reload() {
     }
 
     m_language = language;
+    m_overrideCode = shownOverride;
     m_strings = strings;
     // Dates, numbers, and Qt's own day and month names follow the language
     // too, and right-to-left languages mirror the window.

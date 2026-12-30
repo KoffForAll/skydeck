@@ -63,7 +63,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:orientation="vertical">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="FEELS" android:textColor="#5a5a5a" android:textSize="9sp" android:letterSpacing="0.14" android:maxLines="1" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/widget_feels_title" android:text="FEELS" android:textColor="#5a5a5a" android:textSize="9sp" android:letterSpacing="0.14" android:maxLines="1" />
                 <TextView android:id="@+id/widget_feels" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="15sp" android:layout_marginTop="2dp" android:maxLines="1" />
             </LinearLayout>
 
@@ -72,7 +72,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:orientation="vertical">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="WIND" android:textColor="#5a5a5a" android:textSize="9sp" android:letterSpacing="0.14" android:maxLines="1" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/widget_wind_title" android:text="WIND" android:textColor="#5a5a5a" android:textSize="9sp" android:letterSpacing="0.14" android:maxLines="1" />
                 <TextView android:id="@+id/widget_wind" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="15sp" android:layout_marginTop="2dp" android:maxLines="1" />
             </LinearLayout>
 
@@ -81,7 +81,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:orientation="vertical">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="HUMID" android:textColor="#5a5a5a" android:textSize="9sp" android:letterSpacing="0.14" android:maxLines="1" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/widget_humid_title" android:text="HUMID" android:textColor="#5a5a5a" android:textSize="9sp" android:letterSpacing="0.14" android:maxLines="1" />
                 <TextView android:id="@+id/widget_humid" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="15sp" android:layout_marginTop="2dp" android:maxLines="1" />
             </LinearLayout>
         </LinearLayout>

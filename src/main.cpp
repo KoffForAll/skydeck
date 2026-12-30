@@ -2,6 +2,8 @@
 
 #include <QCoreApplication>
 #include <QGuiApplication>
+#include <QStandardPaths>
+#include <QDir>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -81,7 +83,7 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("skydeck");
-    app.setApplicationVersion("0.3.0");
+    app.setApplicationVersion("0.4.0-test1");
 
     // Matches the window to skydeck.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon.
@@ -92,7 +94,13 @@ int main(int argc, char *argv[]) {
 
     // Installed before anything is translated, and every qsTr() binding is
     // re-evaluated when the Omarchy language changes.
-    Translator translator;
+    const QString overridePath =
+#ifdef Q_OS_ANDROID
+        (androidFilesDir().isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) : androidFilesDir()) + "/skydeck/language";
+#else
+        QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + "/skydeck/language";
+#endif
+    Translator translator({}, QStringLiteral(":/i18n"), overridePath);
     app.installTranslator(&translator);
 
     Theme theme;
@@ -117,6 +125,7 @@ int main(int argc, char *argv[]) {
     // The widget shows whatever the last refresh wrote, so it has to hear
     // about a finished one — including the refresh started here.
     QObject::connect(&backend, &Backend::refreshFinished, &app, [] { refreshWidgets(); });
+    QObject::connect(&translator, &Translator::changed, &app, [] { refreshWidgets(); });
     refreshWidgets();
 #endif
 

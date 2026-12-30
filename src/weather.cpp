@@ -1105,6 +1105,7 @@ QJsonObject stateJson(const QList<LocationWeather> &items, const Aggregate &comb
             {"wind", c.wind},
             {"precip", precipAt(*local, updated)},
             {"icon", weatherGlyph(wttrCode(c.code), !c.isDay)},
+            {"code", c.code},
             {"label", weatherLabel(c.code)},
         };
     }

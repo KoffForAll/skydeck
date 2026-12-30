@@ -62,11 +62,12 @@ public class SkydeckWidget extends AppWidgetProvider {
 
     private static void update(Context context, AppWidgetManager manager, int id) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_skydeck);
-        bindPlaceholder(views);
+        String language = widgetLanguage(context);
+        bindPlaceholder(views, language);
 
         JSONObject state = readState(context);
         if (state != null)
-            bindState(context, views, state);
+            bindState(context, views, state, language);
 
         // Tapping anywhere opens the app.
         Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
@@ -80,10 +81,13 @@ public class SkydeckWidget extends AppWidgetProvider {
         manager.updateAppWidget(id, views);
     }
 
-    private static void bindPlaceholder(RemoteViews views) {
+    private static void bindPlaceholder(RemoteViews views, String language) {
         views.setTextViewText(R.id.widget_place, "SKYDECK");
         views.setTextViewText(R.id.widget_temp, "--°");
-        views.setTextViewText(R.id.widget_label, "No data yet — open Skydeck");
+        views.setTextViewText(R.id.widget_label, localize(language, "No data yet — open Skydeck", "Ei tietoja — avaa Skydeck", "Keine Daten — Skydeck öffnen"));
+        views.setTextViewText(R.id.widget_feels_title, localize(language, "FEELS", "TUNTUU", "GEFÜHLT"));
+        views.setTextViewText(R.id.widget_wind_title, localize(language, "WIND", "TUULI", "WIND"));
+        views.setTextViewText(R.id.widget_humid_title, localize(language, "HUMID", "KOSTEUS", "FEUCHTE"));
         views.setTextViewText(R.id.widget_updated, "");
         views.setTextViewText(R.id.widget_feels, "—");
         views.setTextViewText(R.id.widget_wind, "—");
@@ -94,7 +98,8 @@ public class SkydeckWidget extends AppWidgetProvider {
             views.setViewVisibility(hour(i), View.GONE);
     }
 
-    private static void bindState(Context context, RemoteViews views, JSONObject state) {
+    private static void bindState(Context context, RemoteViews views, JSONObject state, String language) {
+        Locale languageLocale = Locale.forLanguageTag(language);
         // Prefer the home place; fall back to whichever place has data.
         JSONObject local = state.optJSONObject("local");
         JSONObject place = null;
@@ -125,12 +130,12 @@ public class SkydeckWidget extends AppWidgetProvider {
         JSONObject current = place != null ? place.optJSONObject("current") : null;
         if (current != null) {
             views.setTextViewText(R.id.widget_temp, Math.round(current.optDouble("temp", 0)) + "°");
-            views.setTextViewText(R.id.widget_label, current.optString("label", ""));
+            views.setTextViewText(R.id.widget_label, condition(language, current));
         } else if (local != null && local.has("temp")) {
             views.setTextViewText(R.id.widget_temp, Math.round(local.optDouble("temp", 0)) + "°");
-            views.setTextViewText(R.id.widget_label, local.optString("label", ""));
+            views.setTextViewText(R.id.widget_label, condition(language, local));
         } else {
-            views.setTextViewText(R.id.widget_label, "No forecast available");
+            views.setTextViewText(R.id.widget_label, localize(language, "No forecast available", "Ei sääennustetta", "Keine Vorhersage verfügbar"));
         }
 
         if (current != null) {
@@ -146,7 +151,7 @@ public class SkydeckWidget extends AppWidgetProvider {
         int hours = 0;
         if (hourly != null) {
             long now = System.currentTimeMillis() / 1000L - 1800L;
-            SimpleDateFormat clock = new SimpleDateFormat("HH", Locale.getDefault());
+            SimpleDateFormat clock = new SimpleDateFormat("HH", languageLocale);
             for (int i = 0; i < hourly.length() && hours < HOURS; ++i) {
                 JSONObject slot = hourly.optJSONObject(i);
                 if (slot == null || slot.optLong("time", 0) < now)
@@ -166,7 +171,7 @@ public class SkydeckWidget extends AppWidgetProvider {
         int shown = 0;
         if (daily != null) {
             SimpleDateFormat key = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-            SimpleDateFormat out = new SimpleDateFormat("EEE", Locale.getDefault());
+            SimpleDateFormat out = new SimpleDateFormat("EEE", languageLocale);
             for (int i = 0; i < daily.length() && shown < 4; ++i) {
                 JSONObject day = daily.optJSONObject(i);
                 if (day == null || !day.has("max") || !day.has("min"))
@@ -185,10 +190,47 @@ public class SkydeckWidget extends AppWidgetProvider {
 
         long updated = state.optLong("updated", 0);
         if (updated > 0) {
-            SimpleDateFormat clock = new SimpleDateFormat("HH:mm", Locale.getDefault());
-            views.setTextViewText(R.id.widget_updated, "Updated " + clock.format(new Date(updated * 1000L)));
+            SimpleDateFormat clock = new SimpleDateFormat("HH:mm", languageLocale);
+            views.setTextViewText(R.id.widget_updated, localize(language, "Updated ", "Päivitetty ", "Aktualisiert ") + clock.format(new Date(updated * 1000L)));
         } else {
             views.setTextViewText(R.id.widget_updated, "");
+        }
+    }
+
+    private static String widgetLanguage(Context context) {
+        File file = new File(new File(context.getFilesDir(), STATE_DIR), "language");
+        String preference = "auto";
+        try (FileInputStream in = new FileInputStream(file)) {
+            byte[] data = new byte[65];
+            int count = in.read(data);
+            if (count > 0 && count < data.length)
+                preference = new String(data, 0, count, StandardCharsets.UTF_8).trim();
+        } catch (Exception ignored) {}
+        String code = preference.equals("auto") ? Locale.getDefault().getLanguage() : preference;
+        return code.equals("fi") || code.equals("de") ? code : "en";
+    }
+
+    private static String localize(String lang, String en, String fi, String de) {
+        return lang.equals("fi") ? fi : lang.equals("de") ? de : en;
+    }
+
+    private static String condition(String lang, JSONObject data) {
+        int code = data.optInt("code", -1);
+        switch (code) {
+        case 0: return localize(lang, "Clear sky", "Selkeää", "Klarer Himmel");
+        case 1: return localize(lang, "Mainly clear", "Enimmäkseen selkeää", "Überwiegend klar");
+        case 2: return localize(lang, "Partly cloudy", "Puolipilvistä", "Teilweise bewölkt");
+        case 3: return localize(lang, "Overcast", "Pilvistä", "Bedeckt");
+        case 45: case 48: return localize(lang, "Fog", "Sumua", "Nebel");
+        case 51: case 53: case 55: case 56: case 57: return localize(lang, "Drizzle", "Tihkusadetta", "Nieselregen");
+        case 61: case 63: case 65: case 66: case 67: return localize(lang, "Rain", "Sadetta", "Regen");
+        case 71: case 73: case 75: case 77: return localize(lang, "Snow", "Lumisadetta", "Schnee");
+        case 80: case 81: case 82: return localize(lang, "Rain showers", "Sadekuuroja", "Regenschauer");
+        case 85: case 86: return localize(lang, "Snow showers", "Lumikuuroja", "Schneeschauer");
+        case 95: return localize(lang, "Thunderstorm", "Ukkosta", "Gewitter");
+        case 96: case 99: return localize(lang, "Thunderstorm with hail", "Ukkosta ja rakeita", "Gewitter mit Hagel");
+        case -1: return data.optString("label", "");
+        default: return localize(lang, "Unknown", "Tuntematon", "Unbekannt");
         }
     }
 
