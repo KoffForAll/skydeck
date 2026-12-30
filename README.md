@@ -92,13 +92,14 @@ For a local checkout, run `bin/install` and then `bin/install-plugin`; the
 latter copies the plugin, places it in the bar, and enables the refresh timer.
 The plugin honours `XDG_STATE_HOME` and falls back to `~/.local/state`.
 
-The project is MIT-licensed. Yr/MET Norway and FMI data require CC BY 4.0
-attribution; Open-Meteo does not require attribution. The app uses only free,
+The project is MIT-licensed. Open-Meteo, Yr/MET Norway and FMI provide data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); Skydeck credits all three sources and combines their forecasts to calculate its own estimates. See [Open-Meteo](https://open-meteo.com/en/license), [MET Norway](https://docs.api.met.no/doc/License.html) and [FMI](https://en.ilmatieteenlaitos.fi/open-data) for their licensing terms. The app uses only free,
 keyless public endpoints and sends a descriptive `Skydeck/0.3.0` User-Agent.
 
 Language follows Omarchy's setup (English and Finnish are included).
 
 ## Android
+
+[Download the ARM64 Android community-preview APK from GitHub Releases](https://github.com/KoffForAll/skydeck/releases/tag/v0.3.0). This is a direct sideload preview for personal, non-commercial testing, not a Play Store package. Android 7.0+ (API 23), ARM64. Current builds use archived Qt 6.7.3 and OpenSSL 3.0.15 and are not security-maintained production releases. License notices, corresponding source links and replacement/build instructions accompany the APK.
 
 `android/` holds a phone build: the same forecast in a stacked one-place-at-a-time
 layout, plus a native 4×4 home screen widget that shows the home place. The
