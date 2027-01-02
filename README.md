@@ -45,9 +45,8 @@ estimated from millimetres. Refresh if cycling data is missing or outdated.
 
 These are forecast-based suggestions, not road-condition or safety guarantees.
 The app does not know route direction, hourly wind gusts or actual ice; check
-local warnings and conditions before leaving. The cycling feature is included
-in the desktop and mobile layout source; this release does not include a signed
-APK.
+local warnings and conditions before leaving. The cycling forecast is available on desktop and in the signed ARM64 Android
+community preview linked below.
 
 ## Use
 
