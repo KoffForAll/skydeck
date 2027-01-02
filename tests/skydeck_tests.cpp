@@ -8,6 +8,7 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "refreshpolicy.h"
 #include "cycling.h"
 #include "theme.h"
 #include "translator.h"
@@ -105,7 +106,87 @@ private:
         file.write(data);
     }
 
+    static QJsonObject sampleForecast(const QList<Location> &places, qint64 stamp) {
+        QList<LocationWeather> forecasts;
+        for (const auto &place : places) {
+            LocationWeather w;
+            w.location = place; w.ok = true; w.source = "Yr"; w.current.temp = 8.0;
+            forecasts.append(w);
+        }
+        const auto now = QDateTime::fromSecsSinceEpoch(stamp, QTimeZone::utc());
+        return stateJson(forecasts, aggregate(forecasts, now), now);
+    }
+
 private slots:
+    void forecastFreshnessUsesAgeAndExactLocationIdentity() {
+        const QList<Location> places{{"A",60.9,26.6,true},{"B",65.0,25.4,false}};
+        const qint64 now = 1800000000;
+        QVERIFY(isForecastFresh(sampleForecast(places, now - 899), places, now));
+        QVERIFY(!isForecastFresh(sampleForecast(places, now - 900), places, now));
+        QVERIFY(!isForecastFresh(sampleForecast(places, now + 61), places, now));
+        auto changed = places;
+        changed[0].latitude += 0.1;
+        QVERIFY(!isForecastFresh(sampleForecast(changed, now), places, now));
+        changed = places;
+        changed[0].home = false; changed[1].home = true;
+        QVERIFY(!isForecastFresh(sampleForecast(changed, now), places, now));
+        QVERIFY(!isForecastFresh(QJsonObject{{"updated", now}}, places, now));
+    }
+
+    void refreshAdoptsNewerExternalCacheAndFreshSkipDoesNotFetch() {
+        QTemporaryDir dir;
+        const QString config = dir.filePath("locations.json"), state = dir.filePath("state.json");
+        const QList<Location> places{{"A",60.9,26.6,true}};
+        const qint64 now = QDateTime::currentSecsSinceEpoch();
+        QVERIFY(saveLocations(config, places));
+        QVERIFY(writeState(state, sampleForecast(places, now - 1000)));
+        Backend backend(config, state);
+        QVERIFY(backend.stale());
+        QSignalSpy changes(&backend, &Backend::dataChanged);
+        QSignalSpy completed(&backend, &Backend::refreshFinished);
+        // Simulate atomic systemd replacement; no network needed.
+        QVERIFY(writeState(state, sampleForecast(places, now - 1)));
+        backend.refreshIfStale();
+        QCOMPARE(changes.size(), 1);
+        QCOMPARE(completed.size(), 1);
+        QVERIFY(completed.at(0).at(0).toBool());
+        QVERIFY(!backend.stale());
+        QVERIFY(!backend.busy());
+        QCOMPARE(backend.data().value("updated").toLongLong(), now - 1);
+        // Older, corrupt and wrong-town cache files must not replace the good data.
+        QVERIFY(writeState(state, sampleForecast(places, now - 1200)));
+        backend.reloadCache();
+        writeFile(state, "{broken");
+        backend.reloadCache();
+        QVERIFY(writeState(state, sampleForecast({{"B",65.0,25.4,true}}, now)));
+        backend.reloadCache();
+        QCOMPARE(changes.size(), 1);
+        QCOMPARE(backend.data().value("updated").toLongLong(), now - 1);
+    }
+
+    void competingRefreshLockKeepsGoodStaleData() {
+        QTemporaryDir dir;
+        const QString config = dir.filePath("locations.json"), state = dir.filePath("state.json");
+        const QList<Location> places{{"A",60.9,26.6,true}};
+        const qint64 now = QDateTime::currentSecsSinceEpoch();
+        QVERIFY(saveLocations(config, places));
+        QVERIFY(writeState(state, sampleForecast(places, now - 1000)));
+        ForecastLock first(state + ".refresh.lock"), second(state + ".refresh.lock");
+        QCOMPARE(first.tryLock(), ForecastLock::Acquired);
+        QCOMPARE(second.tryLock(), ForecastLock::Busy);
+        Backend backend(config, state);
+        QSignalSpy completed(&backend, &Backend::refreshFinished);
+        backend.refreshIfStale();
+        QCOMPARE(completed.size(), 1);
+        QVERIFY(completed.at(0).at(0).toBool());
+        QVERIFY(!backend.busy());
+        QVERIFY(backend.stale());
+        QCOMPARE(backend.data().value("updated").toLongLong(), now - 1000);
+        QCOMPARE(forecastTimestamp(readForecastCache(state)), now - 1000);
+        first.unlock();
+        QCOMPARE(second.tryLock(), ForecastLock::Acquired);
+    }
+
     void cyclingValidatesProviderData()
     {
         const QList<Location> places{{"A",60.9,26.6},{"B",65.0,25.4}};

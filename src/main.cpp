@@ -9,6 +9,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QTextStream>
+#include <QTimer>
 #include <QUrl>
 #include <cstring>
 
@@ -40,6 +41,16 @@ QString androidFilesDir() {
 // The 4x4 widget is a RemoteViews layout, so it cannot share the QML view.
 // It re-reads state.json on every update; this just tells it that the file
 // changed.
+void scheduleWidgetRefresh(const QString &configPath, const QString &preferencesPath) {
+    QJniObject context = QNativeInterface::QAndroidApplication::context();
+    if (!context.isValid()) return;
+    const QJniObject config = QJniObject::fromString(configPath);
+    const QJniObject preferences = QJniObject::fromString(preferencesPath);
+    QJniObject::callStaticMethod<void>("org/omarchy/skydeck/SkydeckRefreshJob", "configure",
+        "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)V",
+        context.object<jobject>(), config.object<jstring>(), preferences.object<jstring>());
+}
+
 void refreshWidgets() {
     QJniObject context = QNativeInterface::QAndroidApplication::context();
     if (!context.isValid())
@@ -67,7 +78,8 @@ int main(int argc, char *argv[]) {
     // `skydeck --refresh` fetches and saves the shared state without a window;
     // the topbar plugin reads that file, and a systemd timer runs this mode.
     for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--refresh") == 0) {
+        const bool staleOnly = std::strcmp(argv[i], "--refresh-if-stale") == 0;
+        if (staleOnly || std::strcmp(argv[i], "--refresh") == 0) {
             QCoreApplication app(argc, argv);
             app.setApplicationName("skydeck");
             Backend backend;
@@ -76,14 +88,19 @@ int main(int argc, char *argv[]) {
                     QTextStream(stderr) << backend.error() << Qt::endl;
                 QCoreApplication::exit(ok ? 0 : 1);
             });
-            backend.refresh();
+            // Skip and early-failure paths also complete synchronously. Start
+            // after exec() enters the event loop so exit() is never lost.
+            QTimer::singleShot(0, &backend, [&backend, staleOnly] {
+                if (staleOnly) backend.refreshIfStale();
+                else backend.refresh();
+            });
             return app.exec();
         }
     }
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("skydeck");
-    app.setApplicationVersion("0.4.0");
+    app.setApplicationVersion("0.4.1");
 
     // Matches the window to skydeck.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon.
@@ -124,11 +141,33 @@ int main(int argc, char *argv[]) {
 #ifdef Q_OS_ANDROID
     // The widget shows whatever the last refresh wrote, so it has to hear
     // about a finished one — including the refresh started here.
-    QObject::connect(&backend, &Backend::refreshFinished, &app, [] { refreshWidgets(); });
+    QObject::connect(&backend, &Backend::dataChanged, &app, [] { refreshWidgets(); });
     QObject::connect(&translator, &Translator::changed, &app, [] { refreshWidgets(); });
+    scheduleWidgetRefresh(backend.configPath(), backend.preferencesPath());
     refreshWidgets();
 #endif
 
-    backend.refresh();
+    // Both layouts receive the same automatic refresh logic. Checking age and
+    // adopting the shared cache costs little; networking only starts if stale.
+    // On Android stop polling when inactive; JobScheduler owns widget refreshes.
+    QTimer autoRefresh;
+    autoRefresh.setInterval(30000);
+    autoRefresh.setTimerType(Qt::VeryCoarseTimer);
+    auto tick = [&backend] { backend.refreshIfStale(); };
+    QObject::connect(&autoRefresh, &QTimer::timeout, &app, tick);
+    QObject::connect(&app, &QGuiApplication::applicationStateChanged, &app,
+        [&autoRefresh, tick](Qt::ApplicationState state) {
+#ifdef Q_OS_ANDROID
+            if (state != Qt::ApplicationActive) { autoRefresh.stop(); return; }
+            autoRefresh.start();
+#endif
+            if (state == Qt::ApplicationActive) tick();
+        });
+#ifdef Q_OS_ANDROID
+    if (app.applicationState() == Qt::ApplicationActive) autoRefresh.start();
+#else
+    autoRefresh.start();
+#endif
+    QTimer::singleShot(0, &app, tick);
     return app.exec();
 }

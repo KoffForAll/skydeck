@@ -81,6 +81,8 @@
   "Search failed: %1": "Search failed: %1",
   "Shortcuts": "Shortcuts",
   "Skydeck": "Skydeck",
+  "Old forecast · %1": "Old forecast · %1",
+  "Could not acquire the forecast refresh lock.": "Could not acquire the forecast refresh lock.",
   "Snow": "Snow",
   "Snow showers": "Snow showers",
   "Sources: %1": "Sources: %1",

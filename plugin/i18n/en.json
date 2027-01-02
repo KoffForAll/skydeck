@@ -11,5 +11,12 @@
   "Snow showers": "Snow showers",
   "Thunderstorm": "Thunderstorm",
   "Thunderstorm with hail": "Thunderstorm with hail",
-  "Unknown": "Unknown"
+  "Unknown": "Unknown",
+  "Old data": "Old data",
+  "No forecast": "No forecast",
+  "No forecast yet. Right-click to refresh.": "No forecast yet. Right-click to refresh.",
+  "Updated %1": "Updated %1",
+  "Update time unknown": "Update time unknown",
+  "Forecast file unavailable; showing last good data.": "Forecast file unavailable; showing last good data.",
+  "Forecast may be outdated. Right-click to refresh.": "Forecast may be outdated. Right-click to refresh."
 }

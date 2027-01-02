@@ -5,5 +5,5 @@ TEMPLATE = app
 
 INCLUDEPATH += ../src
 
-HEADERS += ../src/backend.h ../src/cycling.h ../src/theme.h ../src/translator.h ../src/weather.h
-SOURCES += skydeck_tests.cpp ../src/backend.cpp ../src/cycling.cpp ../src/theme.cpp ../src/translator.cpp ../src/weather.cpp
+HEADERS += ../src/refreshpolicy.h ../src/backend.h ../src/cycling.h ../src/theme.h ../src/translator.h ../src/weather.h
+SOURCES += skydeck_tests.cpp ../src/refreshpolicy.cpp ../src/backend.cpp ../src/cycling.cpp ../src/theme.cpp ../src/translator.cpp ../src/weather.cpp

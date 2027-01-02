@@ -6,6 +6,7 @@ TEMPLATE = app
 
 HEADERS += \
     src/backend.h \
+    src/refreshpolicy.h \
     src/cycling.h \
     src/theme.h \
     src/translator.h \
@@ -14,6 +15,7 @@ HEADERS += \
 SOURCES += \
     src/main.cpp \
     src/backend.cpp \
+    src/refreshpolicy.cpp \
     src/cycling.cpp \
     src/theme.cpp \
     src/translator.cpp \
@@ -22,6 +24,7 @@ SOURCES += \
 RESOURCES += src/resources.qrc
 
 android {
+    SOURCES += src/androidrefresh.cpp
     ANDROID_PACKAGE_SOURCE_DIR = $$PWD/android
     ANDROID_MIN_SDK_VERSION = 23
     ANDROID_TARGET_SDK_VERSION = 34

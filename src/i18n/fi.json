@@ -1,6 +1,8 @@
 {
   "Skydeck": "Skydeck",
-  "Updated %1": "Päivitetty klo %1",
+  "Old forecast · %1": "Vanha ennuste · %1",
+  "Could not acquire the forecast refresh lock.": "Ennusteen päivityslukkoa ei voitu avata.",
+  "Updated %1": "Päivitetty %1",
   "Not updated yet": "Ei vielä päivitetty",
   "Refresh": "Päivitä",
   "Add place": "Lisää paikka",

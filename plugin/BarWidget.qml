@@ -18,6 +18,7 @@ Ui.BarWidget {
   // ample room for ordinary caches, but bound both input bytes and tooltip work.
   readonly property int maxCacheBytes: 2 * 1024 * 1024
   readonly property int maxLocations: 32
+  readonly property int staleAfterSeconds: 30 * 60
   readonly property string statePath: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/skydeck/state.json"
 
   LanguagePreference { id: lang; path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/skydeck/language" }
@@ -43,11 +44,15 @@ Ui.BarWidget {
 
   property var forecast: ({})
   property bool readAgain: false
+  property bool cacheReadFailed: false
+  property double nowSeconds: Math.floor(Date.now() / 1000)
   // The topbar shows one place, the home place (see Backend::setHome), not the average.
   readonly property var local: forecast.local || null
   readonly property bool hasData: local !== null
 
-  readonly property string icon: hasData ? local.icon : ""
+  readonly property string freshness: cacheFreshness(forecast, nowSeconds, cacheReadFailed, staleAfterSeconds)
+  readonly property bool stale: hasData && freshness !== "fresh"
+  readonly property string icon: hasData ? local.icon : "?"
 
   // Temperature, wind, and chance of rain, the same way the battery pill
   // shows its value next to the icon.
@@ -57,14 +62,45 @@ Ui.BarWidget {
          ? Math.round(local.wind / 3.6 * 10) / 10
          : Math.round(local.wind)) + " " + (forecast.windUnit || "km/h"),
        I18n.formatNumber(Math.round(local.precip)) + "%"].join("  ")
-    : ""
+       + (stale ? "  ·  " + strings.t("Old data") : "")
+    : strings.t("No forecast")
 
   // One line per place that has a forecast, shown on hover; the home place first.
   readonly property string tooltip: {
-    if (!hasData) return ""
-    return (forecast.locations || []).filter(function(l) { return l.ok }).map(function(l) {
+    if (!hasData) return strings.t("No forecast yet. Right-click to refresh.")
+    const lines = []
+    if (validTimestamp(forecast.updated) && forecast.updated <= nowSeconds) {
+      const date = new Date(forecast.updated * 1000)
+      lines.push(strings.t("Updated %1").arg(date.toLocaleString(Qt.locale(strings.language), Locale.ShortFormat)))
+    } else {
+      lines.push(strings.t("Update time unknown"))
+    }
+    if (cacheReadFailed) lines.push(strings.t("Forecast file unavailable; showing last good data."))
+    else if (stale) lines.push(strings.t("Forecast may be outdated. Right-click to refresh."))
+    return lines.concat((forecast.locations || []).filter(function(l) { return l.ok }).map(function(l) {
       return (l.home ? "⌂ " : "  ") + l.name + "  " + Math.round(l.current.temp) + "°  " + root.condition(l.current)
-    }).join("\n")
+    })).join("\n")
+  }
+
+  // Epoch seconds on the same supported range as Skydeck's cycling forecast.
+  // Older caches with no valid timestamp remain usable, but never look fresh.
+  function validTimestamp(value) {
+    return Number.isInteger(value) && value >= 946684800 && value <= 4102444800
+  }
+
+  function cacheFreshness(data, now, readFailed, staleAfter) {
+    if (!data || !data.local) return "missing"
+    if (readFailed) return "unavailable"
+    if (!validTimestamp(data.updated) || data.updated > now) return "unknown"
+    return now - data.updated >= staleAfter ? "stale" : "fresh"
+  }
+
+  function applyCacheResult(parsed) {
+    // A transient read/parse failure must not discard the last good forecast.
+    // Mark it as unavailable instead, rather than silently presenting it as fresh.
+    cacheReadFailed = !parsed.local
+    if (!cacheReadFailed) forecast = parsed
+    nowSeconds = Math.floor(Date.now() / 1000)
   }
 
   function isRecord(value) {
@@ -121,6 +157,7 @@ Ui.BarWidget {
       }
       return ({
         local: { temp: l.temp, wind: l.wind, precip: l.precip, icon: l.icon },
+        updated: validTimestamp(data.updated) ? data.updated : null,
         windUnit: unit, locations: locations
       })
     } catch (e) {
@@ -174,9 +211,9 @@ Ui.BarWidget {
       // Check the actual byte count (not UTF-16 string length) before decoding
       // or parsing. A full-size read is rejected, not parsed as truncated JSON.
       const bytes = cacheOutput.data.byteLength
-      root.forecast = exitCode === 0 && exitStatus === 0 &&
+      root.applyCacheResult(exitCode === 0 && exitStatus === 0 &&
           bytes > 0 && bytes <= root.maxCacheBytes
-        ? root.parse(cacheOutput.text, bytes) : ({})
+        ? root.parse(cacheOutput.text, bytes) : ({}))
       if (root.readAgain) {
         root.readAgain = false
         cacheDebounce.restart()
@@ -196,7 +233,8 @@ Ui.BarWidget {
     text: root.temperature
   }
 
-  visible: hasData
+  // Keep the control usable even when the file is absent or not yet valid.
+  visible: true
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 

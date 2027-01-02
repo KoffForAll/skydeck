@@ -81,8 +81,11 @@ anywhere Qt 6 and a compiler are present.
     bin/install-plugin    install the topbar widget, enable the refresh timer
 
 `bin/install` must run before `bin/install-plugin`: the timer unit ships with the
-package. The timer refreshes the forecast every 15 minutes, so the topbar stays
-current with the app closed.
+package. The timer checks the forecast every 15 minutes, so the topbar also updates
+with the app closed. When the application is open, it reads newer shared
+forecasts and refreshes stale data approximately every 15 minutes. A shared
+lock prevents overlapping network refreshes. The last successful fetch time
+and an old-forecast label remain visible if the network is unavailable.
 
 ### Omarchy plugin distribution
 
@@ -93,7 +96,7 @@ latter copies the plugin, places it in the bar, and enables the refresh timer.
 The plugin honours `XDG_STATE_HOME` and falls back to `~/.local/state`.
 
 The project is MIT-licensed. Open-Meteo, Yr/MET Norway and FMI provide data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); Skydeck credits all three sources and combines their forecasts to calculate its own estimates. See [Open-Meteo](https://open-meteo.com/en/license), [MET Norway](https://docs.api.met.no/doc/License.html) and [FMI](https://en.ilmatieteenlaitos.fi/open-data) for their licensing terms. The app uses only free,
-keyless public endpoints and sends a descriptive `Skydeck/0.4.0` User-Agent.
+keyless public endpoints and sends a descriptive `Skydeck/0.4.1` User-Agent.
 
 Language follows Omarchy's setup or your explicit choice (English, Finnish and German). Unsupported languages or missing strings fall back to English.
 
@@ -104,7 +107,13 @@ Language follows Omarchy's setup or your explicit choice (English, Finnish and G
 `android/` holds a phone build: the same forecast in a stacked one-place-at-a-time
 layout, plus a native 4×4 home screen widget that shows the home place. The
 widget is a `RemoteViews` layout (`android/res/layout/widget_skydeck.xml`) fed
-from the same `state.json`, so the app writes and the widget only reads.
+from the same `state.json`. Android schedules network-constrained background
+work approximately every 15 minutes when a widget exists, using the same
+native forecast parser and consensus as the app; the app also refreshes on
+resume and while it is active. Android can defer background jobs for battery
+saving or connectivity, and force-stopping the app can stop background work.
+Open Skydeck once after upgrading to register its saved locations with the job.
+The widget keeps the last successful forecast and indicates its age.
 
 The layout is chosen in C++: `wantsMobileLayout()` returns true on Android, and
 `SKYDECK_MOBILE=1 ./build/skydeck` shows the phone UI on the desktop without an

@@ -258,8 +258,10 @@ ApplicationWindow {
                 text: backend.busy
                       ? qsTr("Updating…")
                       : (forecast.updated
-                         ? Qt.formatTime(new Date(forecast.updated * 1000), "HH:mm") : "")
-                color: backend.busy ? ink.text : ink.faint
+                         ? (backend.stale ? qsTr("Old forecast · %1") : qsTr("Updated %1"))
+                            .arg(Qt.formatDateTime(new Date(forecast.updated * 1000), "d.M. HH:mm"))
+                         : qsTr("Not updated yet"))
+                color: backend.busy ? ink.text : (backend.stale ? "#e3b341" : ink.dim)
                 font.pixelSize: 11
                 elide: Text.ElideRight
             }

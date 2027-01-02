@@ -2,6 +2,7 @@
 
 #include <QJsonObject>
 #include <QList>
+#include <memory>
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QVariantList>
@@ -9,6 +10,7 @@
 #include <QVector>
 
 #include "weather.h"
+#include "refreshpolicy.h"
 
 class QNetworkReply;
 
@@ -18,6 +20,7 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList places READ places NOTIFY placesChanged)
     Q_PROPERTY(QVariantMap data READ data NOTIFY dataChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(bool stale READ stale NOTIFY staleChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
     Q_PROPERTY(QString windUnit READ windUnit NOTIFY windUnitChanged)
@@ -29,12 +32,17 @@ public:
     QVariantList places() const;
     QVariantMap data() const { return m_data; }
     bool busy() const { return m_busy; }
+    bool stale() const { return m_stale; }
+    QString configPath() const { return m_configPath; }
+    QString preferencesPath() const { return m_preferencesPath; }
     QString error() const { return m_error; }
     QString notice() const { return m_notice; }
     QString windUnit() const { return m_windUnit; }
 
     Q_INVOKABLE void primaryAction();
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE void refreshIfStale();
+    void reloadCache();
     Q_INVOKABLE void search(const QString &text);
     Q_INVOKABLE int addPlace(int index);
     Q_INVOKABLE void removeLocation(int index);
@@ -47,6 +55,7 @@ signals:
     void placesChanged();
     void dataChanged();
     void busyChanged();
+    void staleChanged();
     void errorChanged();
     void noticeChanged();
     void windUnitChanged();
@@ -64,6 +73,9 @@ private:
         QList<LocationWeather> results;
     };
 
+    void startRefresh(bool staleOnly);
+    void updateStale();
+    void endRefresh(bool ok);
     void fetchFinished(int index, QNetworkReply *reply);
     void finishFetches();
     QList<SourceStatus> sourceStatuses() const;
@@ -85,6 +97,10 @@ private:
     int m_pending = 0;
     int m_generation = 0;
     bool m_busy = false;
+    bool m_stale = true;
+    bool m_refreshAgain = false;
+    qint64 m_lastAttempt = 0;
+    std::unique_ptr<ForecastLock> m_refreshLock;
     QString m_error;
     QString m_notice;
     QString m_windUnit = QStringLiteral("km/h");

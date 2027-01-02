@@ -13,6 +13,7 @@ import android.widget.RemoteViews;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
@@ -28,7 +29,8 @@ import java.util.Locale;
  * A widget is a RemoteViews layout, so it cannot host QML. It reads the same
  * state.json the app writes (the C++ side passes the exact path, which is
  * getFilesDir()/skydeck/state.json), so the widget shows whatever the last
- * refresh produced even when the app process is gone.
+ * refresh produced even when the app process is gone. The independent job
+ * updates that cache with the same native weather engine.
  */
 public class SkydeckWidget extends AppWidgetProvider {
 
@@ -51,13 +53,15 @@ public class SkydeckWidget extends AppWidgetProvider {
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids)
             update(context, manager, id);
+        SkydeckRefreshJob.schedule(context);
     }
 
-    @Override
-    public void onReceive(Context context, Intent intent) {
-        super.onReceive(context, intent);
-        if (AppWidgetManager.ACTION_APPWIDGET_UPDATE.equals(intent.getAction()))
-            refresh(context);
+    @Override public void onEnabled(Context context) {
+        SkydeckRefreshJob.schedule(context);
+    }
+
+    @Override public void onDisabled(Context context) {
+        SkydeckRefreshJob.cancel(context);
     }
 
     private static void update(Context context, AppWidgetManager manager, int id) {
@@ -140,7 +144,12 @@ public class SkydeckWidget extends AppWidgetProvider {
 
         if (current != null) {
             views.setTextViewText(R.id.widget_feels, Math.round(current.optDouble("feels")) + "°");
-            views.setTextViewText(R.id.widget_wind, Math.round(current.optDouble("wind")) + " km/h");
+            boolean metersPerSecond = "m/s".equals(state.optString("windUnit"));
+            double wind = current.optDouble("wind");
+            String windText = metersPerSecond
+                ? String.format(languageLocale, "%.1f m/s", wind / 3.6)
+                : Math.round(wind) + " km/h";
+            views.setTextViewText(R.id.widget_wind, windText);
             views.setTextViewText(R.id.widget_humid, Math.round(current.optDouble("humidity")) + "%");
         }
 
@@ -190,8 +199,12 @@ public class SkydeckWidget extends AppWidgetProvider {
 
         long updated = state.optLong("updated", 0);
         if (updated > 0) {
-            SimpleDateFormat clock = new SimpleDateFormat("HH:mm", languageLocale);
-            views.setTextViewText(R.id.widget_updated, localize(language, "Updated ", "Päivitetty ", "Aktualisiert ") + clock.format(new Date(updated * 1000L)));
+            SimpleDateFormat clock = new SimpleDateFormat("d.M. HH:mm", languageLocale);
+            String label = isStaleTimestamp(updated)
+                ? localize(language, "Old forecast ", "Vanha ennuste ", "Alte Vorhersage ")
+                : localize(language, "Updated ", "Päivitetty ", "Aktualisiert ");
+            views.setTextViewText(R.id.widget_updated, label + clock.format(new Date(updated * 1000L)));
+            views.setTextColor(R.id.widget_updated, isStaleTimestamp(updated) ? 0xffe3b341 : 0xffb0b0b0);
         } else {
             views.setTextViewText(R.id.widget_updated, "");
         }
@@ -245,17 +258,27 @@ public class SkydeckWidget extends AppWidgetProvider {
         }
     }
 
+    static boolean isStale(Context context) {
+        JSONObject state = readState(context);
+        return state == null || isStaleTimestamp(state.optLong("updated", 0));
+    }
+
+    private static boolean isStaleTimestamp(long updated) {
+        long age = System.currentTimeMillis() / 1000L - updated;
+        return updated <= 0 || age < -60 || age >= 15 * 60;
+    }
+
     private static JSONObject readState(Context context) {
         File file = new File(new File(context.getFilesDir(), STATE_DIR), STATE_FILE);
-        if (!file.isFile())
-            return null;
-        try (InputStream in = new FileInputStream(file)) {
-            byte[] buffer = new byte[(int) file.length()];
-            int read = in.read(buffer);
-            if (read <= 0)
-                return null;
-            String text = new String(buffer, 0, read, StandardCharsets.UTF_8);
-            return new JSONObject(text);
+        final int max = 16 * 1024 * 1024;
+        if (!file.isFile() || file.length() > max) return null;
+        try (InputStream in = new FileInputStream(file); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            for (int read; (read = in.read(buffer)) != -1;) {
+                if (out.size() + read > max) return null;
+                out.write(buffer, 0, read);
+            }
+            return new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8));
         } catch (Exception e) {
             Log.w(TAG, "Could not read " + file + ": " + e.getMessage());
             return null;

@@ -114,7 +114,8 @@ ApplicationWindow {
 
     function hours() {
         const source = place ? (place.hourly || []) : []
-        return source.slice(0, 24).map(function (h) {
+        const cutoff = Date.now() / 1000 - 1800
+        return source.filter(function (h) { return h.time >= cutoff }).slice(0, 24).map(function (h) {
             return {
                 time: h.time,
                 temp: h.temp,
@@ -220,9 +221,10 @@ ApplicationWindow {
                 Label {
                     Layout.fillWidth: true
                     text: forecast.updated
-                        ? qsTr("Updated %1").arg(Qt.formatTime(new Date(forecast.updated * 1000), "HH:mm"))
+                        ? (backend.stale ? qsTr("Old forecast · %1") : qsTr("Updated %1"))
+                            .arg(Qt.formatDateTime(new Date(forecast.updated * 1000), "d.M. HH:mm"))
                         : qsTr("Not updated yet")
-                    color: "#9a9aa2"
+                    color: backend.stale ? "#e3b341" : "#9a9aa2"
                     elide: Text.ElideRight
                 }
 

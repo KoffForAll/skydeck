@@ -11,5 +11,12 @@
   "Snow showers": "Schneeschauer",
   "Thunderstorm": "Gewitter",
   "Thunderstorm with hail": "Gewitter mit Hagel",
-  "Unknown": "Unbekannt"
+  "Unknown": "Unbekannt",
+  "Old data": "Alte Daten",
+  "No forecast": "Keine Vorhersage",
+  "No forecast yet. Right-click to refresh.": "Noch keine Vorhersage. Zum Aktualisieren rechtsklicken.",
+  "Updated %1": "Aktualisiert %1",
+  "Update time unknown": "Aktualisierungszeit unbekannt",
+  "Forecast file unavailable; showing last good data.": "Vorhersagedatei nicht verfügbar; letzte gültige Daten werden angezeigt.",
+  "Forecast may be outdated. Right-click to refresh.": "Vorhersage möglicherweise veraltet. Zum Aktualisieren rechtsklicken."
 }

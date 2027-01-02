@@ -53,7 +53,8 @@ PY
 
 # The shared forecast is refreshed by a user timer, so the topbar stays
 # current even when the app is closed.
-systemctl --user enable --now skydeck-refresh.timer >/dev/null 2>&1 || true
+systemctl --user daemon-reload
+systemctl --user enable --now skydeck-refresh.timer
 
 omarchy-restart-shell >/dev/null 2>&1 || true
 echo "Installed $PLUGIN_ID to $DEST"

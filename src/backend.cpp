@@ -1,5 +1,6 @@
 #include "backend.h"
 #include "cycling.h"
+#include "refreshpolicy.h"
 
 #include <QDir>
 #include <QFile>
@@ -18,7 +19,7 @@
 namespace {
 
 // Yr's terms ask clients to identify themselves.
-const char kUserAgent[] = "Skydeck/0.4.0";
+const char kUserAgent[] = "Skydeck/0.4.1";
 
 QVariantList toVariantList(const QList<Location> &list) {
     QVariantList out;
@@ -69,16 +70,11 @@ Backend::Backend(const QString &configPath, const QString &statePath, QObject *p
     m_preferencesPath = QFileInfo(m_configPath).dir().filePath("preferences.json");
     if (configPath.isEmpty() && !statePath.isEmpty())
         m_preferencesPath = QFileInfo(m_statePath).dir().filePath("preferences.json");
-    QFile preferences(m_preferencesPath);
-    if (preferences.open(QIODevice::ReadOnly)) {
-        const QString unit = QJsonDocument::fromJson(preferences.readAll()).object().value("windUnit").toString();
-        if (unit == "km/h" || unit == "m/s")
-            m_windUnit = unit;
-    }
+    m_windUnit = readWindPreference(m_preferencesPath);
     // Show the last good forecast straight away; the refresh replaces it.
-    QFile file(m_statePath);
-    if (file.open(QIODevice::ReadOnly))
-        m_data = QJsonDocument::fromJson(file.readAll()).object().toVariantMap();
+    m_data = readForecastCache(m_statePath).toVariantMap();
+    m_refreshLock = std::make_unique<ForecastLock>(m_statePath + ".refresh.lock");
+    updateStale();
 }
 
 QVariantList Backend::locations() const {
@@ -93,15 +89,92 @@ void Backend::primaryAction() {
     refresh();
 }
 
-void Backend::refresh() {
-    if (m_busy)
+void Backend::reloadCache() {
+    // QSaveFile replaces the file atomically. Read at low cadence and on resume,
+    // rather than holding a watcher on the inode that was replaced.
+    const auto fresh = readForecastCache(m_statePath);
+    const auto existing = QJsonObject::fromVariantMap(m_data);
+    const auto stamp = forecastTimestamp(fresh);
+    const auto oldStamp = forecastTimestamp(existing);
+    const auto now = QDateTime::currentSecsSinceEpoch();
+    // Recover from a previous bad system clock; otherwise never regress to an older forecast.
+    if (stamp > 0 && stamp <= now + 60 && (stamp >= oldStamp || oldStamp > now + 60)
+        && cacheMatchesLocations(fresh, m_locations) && fresh != existing) {
+        m_data = fresh.toVariantMap();
+        emit dataChanged();
+        setError(QString());
+        QStringList unavailable;
+        for (const auto &value : fresh.value("sources").toArray()) {
+            const auto source = value.toObject();
+            if (!source.value("ok").toBool()) unavailable << source.value("name").toString();
+        }
+        setNotice(unavailable.isEmpty() ? QString()
+                  : tr("Partial forecast: %1 unavailable.").arg(unavailable.join(", ")));
+    }
+    updateStale();
+}
+
+void Backend::updateStale() {
+    const bool stale = !isForecastFresh(QJsonObject::fromVariantMap(m_data), m_locations,
+                                        QDateTime::currentSecsSinceEpoch());
+    if (m_stale != stale) {
+        m_stale = stale;
+        emit staleChanged();
+    }
+}
+
+void Backend::refresh() { startRefresh(false); }
+void Backend::refreshIfStale() { startRefresh(true); }
+
+void Backend::startRefresh(bool staleOnly) {
+    if (m_busy) {
+        if (!staleOnly && !sameLocationList(m_requested, m_locations)) m_refreshAgain = true;
+        updateStale();
         return;
+    }
+    // The headless timer can run independently. Re-read settings so both
+    // processes use the same locations and current display preference.
+    const auto locations = loadLocations(m_configPath);
+    if (!sameLocationList(locations, m_locations)) {
+        m_locations = locations;
+        emit locationsChanged();
+    }
+    const QString unit = readWindPreference(m_preferencesPath);
+    if (unit != m_windUnit) {
+        m_windUnit = unit;
+        emit windUnitChanged();
+    }
+    reloadCache();
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    if (staleOnly && (!m_stale || (m_lastAttempt > 0 && now >= m_lastAttempt
+                                   && sameLocationList(m_requested, m_locations)
+                                   && now - m_lastAttempt < kRefreshRetrySeconds))) {
+        emit refreshFinished(true);
+        return;
+    }
     if (m_locations.isEmpty()) {
         setError(tr("Add a location first."));
         emit refreshFinished(false);
         return;
     }
-
+    QDir().mkpath(QFileInfo(m_statePath).absolutePath());
+    const auto acquired = m_refreshLock->tryLock();
+    if (acquired != ForecastLock::Acquired) {
+        // Another process is fetching. A later poll will adopt its saved result.
+        // A lock permission error is a real failure, not a successful skip.
+        const bool competing = acquired == ForecastLock::Busy;
+        if (!competing) setError(tr("Could not acquire the forecast refresh lock."));
+        emit refreshFinished(competing);
+        return;
+    }
+    // A competing process may have completed between the initial read and lock.
+    reloadCache();
+    if (staleOnly && !m_stale) {
+        m_refreshLock->unlock();
+        emit refreshFinished(true);
+        return;
+    }
+    m_lastAttempt = now;
     setBusy(true);
     setError(QString());
     setNotice(QString());
@@ -243,7 +316,6 @@ void Backend::finishFetches() {
     }
 
     if (!anyOk) {
-        setBusy(false);
         setNotice(QString());
         QString detail;
         for (const auto &status : statuses) {
@@ -256,17 +328,26 @@ void Backend::finishFetches() {
             detail = errors.first();
         setError(tr("Could not reach any weather source: %1")
                      .arg(detail.isEmpty() ? tr("no answer") : detail));
-        emit refreshFinished(false);
+        endRefresh(false);
         return;
     }
 
+    // Do not publish a result for a location list the user changed mid-fetch.
+    if (!sameLocationList(m_requested, loadLocations(m_configPath))) {
+        endRefresh(true);
+        return;
+    }
+    const QString latestUnit = readWindPreference(m_preferencesPath);
+    if (latestUnit != m_windUnit) {
+        m_windUnit = latestUnit;
+        emit windUnitChanged();
+    }
     const QJsonObject state = stateJson(items, aggregate(items), QDateTime::currentDateTimeUtc(), statuses, m_windUnit);
     QString writeError;
     const bool written = writeState(m_statePath, state, &writeError);
 
     m_data = state.toVariantMap();
     emit dataChanged();
-    setBusy(false);
     setError(written ? QString() : tr("Could not save the forecast: %1").arg(writeError));
 
     QStringList unavailable;
@@ -276,7 +357,18 @@ void Backend::finishFetches() {
     setNotice(unavailable.isEmpty()
                   ? QString()
                   : tr("Partial forecast: %1 unavailable.").arg(unavailable.join(", ")));
-    emit refreshFinished(true);
+    endRefresh(written);
+}
+
+void Backend::endRefresh(bool ok) {
+    if (m_refreshLock->isLocked()) m_refreshLock->unlock();
+    setBusy(false);
+    updateStale();
+    emit refreshFinished(ok);
+    if (m_refreshAgain) {
+        m_refreshAgain = false;
+        QTimer::singleShot(0, this, &Backend::refresh);
+    }
 }
 
 void Backend::toggleWindUnit() {
@@ -289,9 +381,19 @@ void Backend::toggleWindUnit() {
     }
     emit windUnitChanged();
     if (!m_data.isEmpty()) {
+        // Never overwrite another process's fresh snapshot with the GUI's old cache.
+        if (!m_busy && m_refreshLock->tryLock() == ForecastLock::Acquired) {
+            reloadCache();
+            const auto state = readForecastCache(m_statePath);
+            if (!state.isEmpty()) {
+                auto amended = state;
+                amended.insert("windUnit", m_windUnit);
+                writeState(m_statePath, amended);
+            }
+            m_refreshLock->unlock();
+        }
         m_data.insert("windUnit", m_windUnit);
         emit dataChanged();
-        writeState(m_statePath, QJsonObject::fromVariantMap(m_data));
     }
 }
 

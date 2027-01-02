@@ -81,6 +81,8 @@
   "Search failed: %1": "Suche fehlgeschlagen: %1",
   "Shortcuts": "Tastenkürzel",
   "Skydeck": "Skydeck",
+  "Old forecast · %1": "Alte Vorhersage · %1",
+  "Could not acquire the forecast refresh lock.": "Die Aktualisierungssperre konnte nicht geöffnet werden.",
   "Snow": "Schnee",
   "Snow showers": "Schneeschauer",
   "Sources: %1": "Quellen: %1",

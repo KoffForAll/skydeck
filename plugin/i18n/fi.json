@@ -11,5 +11,12 @@
   "Snow showers": "Lumikuuroja",
   "Thunderstorm": "Ukkosta",
   "Thunderstorm with hail": "Ukkosta ja rakeita",
-  "Unknown": "Tuntematon"
+  "Unknown": "Tuntematon",
+  "Old data": "Vanha tieto",
+  "No forecast": "Ei ennustetta",
+  "No forecast yet. Right-click to refresh.": "Ei vielä ennustetta. Päivitä hiiren oikealla painikkeella.",
+  "Updated %1": "Päivitetty %1",
+  "Update time unknown": "Päivitysaika ei tiedossa",
+  "Forecast file unavailable; showing last good data.": "Ennustetiedostoa ei voi lukea; näytetään viimeisin onnistunut ennuste.",
+  "Forecast may be outdated. Right-click to refresh.": "Ennuste voi olla vanhentunut. Päivitä hiiren oikealla painikkeella."
 }
