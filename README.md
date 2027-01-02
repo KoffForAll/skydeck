@@ -9,6 +9,21 @@ A fresh install comes with Helsinki as the home place and its first tab, and the
 app opens on it. Further places are one `A` press away, and the home place is
 marked with `⌂`.
 
+## Screenshots
+
+Actual Skydeck interface rendered with **synthetic example weather**, not a live forecast.
+The mobile preview uses the same QML layout as the Android app, rendered on desktop.
+
+**Linux desktop — current conditions, hourly forecast and seven-day view**
+
+![Skydeck Linux desktop with a synthetic forecast](docs/screenshots/desktop.png)
+
+**Android-style mobile layout**
+
+<img src="docs/screenshots/mobile.png" alt="Skydeck mobile layout with synthetic example forecast" width="360">
+
+## Forecast sources
+
 Data is a **consensus** built from three free, keyless services. Every source is
 fetched for every place and averaged into one forecast:
 
