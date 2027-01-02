@@ -101,7 +101,7 @@ Language follows Omarchy's setup or your explicit choice (English, Finnish and G
 
 ## Android
 
-[Download the ARM64 Android community-preview APK from GitHub Releases](https://github.com/KoffForAll/skydeck/releases/tag/v0.4.0). This is a direct sideload preview for personal, non-commercial testing, not a Play Store package. Android 7.0+ (API 23), ARM64. Current builds use archived Qt 6.7.3 and OpenSSL 3.0.15 and are not security-maintained production releases. License notices, corresponding source links and replacement/build instructions accompany the APK.
+[Download the ARM64 Android community-preview APK from GitHub Releases](https://github.com/KoffForAll/skydeck/releases/tag/v0.4.1). This is a direct sideload preview for personal, non-commercial testing, not a Play Store package. Android 7.0+ (API 23), ARM64. Current builds use archived Qt 6.7.3 and OpenSSL 3.0.15 and are not security-maintained production releases. License notices, corresponding source links and replacement/build instructions accompany the APK.
 
 `android/` holds a phone build: the same forecast in a stacked one-place-at-a-time
 layout, plus a native 4×4 home screen widget that shows the home place. The
